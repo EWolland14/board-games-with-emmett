@@ -151,7 +151,6 @@ export function GameFormModal({
   initialGame,
   defaultStatus = 'owned',
   allGames,
-  players,
   savedLocations,
   savedTags,
   existingThumbSrc,
@@ -546,8 +545,6 @@ export function GameFormModal({
       playerCountRange.push(i);
     }
   }
-
-  const otherPlayers = players.filter((p) => !p.isSelf);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
@@ -1390,57 +1387,9 @@ export function GameFormModal({
                 )}
               </div>
 
-              {otherPlayers.length > 0 && (
-                <div className="field full">
-                  <span className="field-label">
-                    Local Group Players' Ratings (1 – 10, optional)
-                    <span className="field-hint">
-                      helps "What should I play tonight?" pick a crowd-pleaser
-                    </span>
-                  </span>
-                  <div className="form-grid-3" style={{ marginTop: 4 }}>
-                    {otherPlayers.map((p) => {
-                      const val = draft.playerRatings[p.id];
-                      const err = errors[`playerRating_${p.id}`];
-                      return (
-                        <div key={p.id} className="field">
-                          <label className="field-label" htmlFor={`pr-${p.id}`} style={{ fontWeight: 500 }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                              <span
-                                style={{
-                                  width: 9,
-                                  height: 9,
-                                  borderRadius: '50%',
-                                  background: p.color,
-                                }}
-                              />
-                              {p.name}
-                            </span>
-                          </label>
-                          <input
-                            id={`pr-${p.id}`}
-                            type="number"
-                            min={1}
-                            max={10}
-                            step={0.5}
-                            className={`input${err ? ' has-error' : ''}`}
-                            value={val ?? ''}
-                            onChange={(e) => {
-                              const parsed = parseOptionalFloat(e.target.value);
-                              setDraft((prev) => {
-                                const next = { ...prev.playerRatings };
-                                if (parsed === null) delete next[p.id];
-                                else next[p.id] = parsed;
-                                return { ...prev, playerRatings: next };
-                              });
-                            }}
-                            placeholder="—"
-                          />
-                          {err && <span className="field-error">{err}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
+              {draft.bggId && (
+                <div className="field full" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Linked to BoardGameGeek #{draft.bggId}. Cover art can be uploaded on the Cover Art tab or directly from the shelf.
                 </div>
               )}
             </div>

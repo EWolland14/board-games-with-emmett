@@ -183,7 +183,7 @@ export function AuthModal({
                   <div style={{ textAlign: 'left' }}>
                     <div style={{ fontWeight: 600 }}>Visitor (Signed Out)</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      Read-only — browse public shelf, community averages & chat
+                      Read-only — browse Emmett’s shelf & lounge
                     </div>
                   </div>
                 </div>
@@ -216,10 +216,10 @@ export function AuthModal({
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {u.role === 'owner'
-                          ? 'Owner — full library edit + moderation'
+                          ? 'Owner — manage shelf, covers & play log'
                           : u.emailVerified
-                          ? 'Verified Member — rate, chat, profile'
-                          : 'Unverified Member — verify email to rate/chat'}
+                          ? 'Member — profile, track plays & lounge chat'
+                          : 'Unverified Member — verify email to chat'}
                       </div>
                     </div>
                   </div>

@@ -324,12 +324,17 @@ export function StatsDashboardView({
       {/* TOP KPI CARDS */}
       <section className="kpi-grid">
         <div className="panel kpi-card">
-          <span className="stat-tile-label">Total Logged Plays</span>
-          <div className="kpi-number">{completedPlays.length}</div>
-          <span className="stat-tile-sub">{uniquePlayedIds.size} unique games played</span>
+          <span className="stat-tile-label">Owned Games</span>
+          <div className="kpi-number">{ownedGames.length}</div>
+          <span className="stat-tile-sub">{uniquePlayedIds.size} tracked in play log</span>
         </div>
         <div className="panel kpi-card">
-          <span className="stat-tile-label">Total Hours Played</span>
+          <span className="stat-tile-label">Tracked Plays</span>
+          <div className="kpi-number">{completedPlays.length}</div>
+          <span className="stat-tile-sub">Optional play history</span>
+        </div>
+        <div className="panel kpi-card">
+          <span className="stat-tile-label">Hours Logged</span>
           <div className="kpi-number">{(totalMinutes / 60).toFixed(1)}h</div>
           <span className="stat-tile-sub">
             Avg{' '}
@@ -340,18 +345,9 @@ export function StatsDashboardView({
           </span>
         </div>
         <div className="panel kpi-card">
-          <span className="stat-tile-label">Collection Value</span>
-          <div className="kpi-number">${totalCollectionValue.toFixed(0)}</div>
-          <span className="stat-tile-sub">
-            {ownedGames.length} owned · {wishlistGames.length} wishlist
-          </span>
-        </div>
-        <div className="panel kpi-card">
-          <span className="stat-tile-label">Unplayed / Overdue</span>
-          <div className="kpi-number">
-            {unplayedGames.length} / {overdueGames.length}
-          </div>
-          <span className="stat-tile-sub">Never played · 6+ mo overdue</span>
+          <span className="stat-tile-label">Unlogged Games</span>
+          <div className="kpi-number">{unplayedGames.length}</div>
+          <span className="stat-tile-sub">Ready for game night</span>
         </div>
       </section>
 
@@ -459,8 +455,8 @@ export function StatsDashboardView({
         )}
       </section>
 
-      {/* CHARTS ROW 1: PLAYS PER MONTH + RATING VS PLAY COUNT SCATTER */}
-      <div className="detail-grid" style={{ marginBottom: 22 }}>
+      {/* CHARTS ROW: PLAYS PER MONTH (+ OPTIONAL SCATTER WHEN RATINGS EXIST) */}
+      <div className={scatterPoints.length > 0 ? 'detail-grid' : undefined} style={{ marginBottom: 22 }}>
         <section className="panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h2 className="panel-title" style={{ margin: 0 }}>
@@ -524,6 +520,7 @@ export function StatsDashboardView({
           </svg>
         </section>
 
+        {scatterPoints.length > 0 && (
         <section className="panel">
           <h2 className="panel-title">
             <Dices size={17} color="var(--accent-amber)" />
@@ -666,6 +663,7 @@ export function StatsDashboardView({
             );
           })()}
         </section>
+        )}
       </div>
 
       {/* WIN RATES WITH MIN-GAMES THRESHOLD + COST PER PLAY */}

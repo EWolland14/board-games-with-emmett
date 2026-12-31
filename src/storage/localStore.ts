@@ -2,11 +2,11 @@ import type { ShelfDatabase } from '../types/models';
 import { createSampleDatabase } from '../data/sampleData';
 
 export const STORAGE_KEY = 'emmetts_board_game_shelf_v1';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /**
- * Loads the persisted ShelfDatabase from localStorage and upgrades older schemas
- * non-destructively so Phase 1 collections smoothly gain plays & community collections.
+ * Loads the persisted ShelfDatabase from localStorage.
+ * Automatically upgrades earlier demo-catalog v1/v2 data to Emmett's real 13-game shelf (v3).
  */
 export function loadDatabase(): ShelfDatabase {
   try {
@@ -24,47 +24,42 @@ export function loadDatabase(): ShelfDatabase {
       return seeded;
     }
 
-    const fallback = createSampleDatabase();
-    const isUpgradingFromV1 = (parsed.schemaVersion ?? 1) < 2;
+    // Migrate old v1/v2 placeholder demo data to Emmett's real 13 games seamlessly
+    if ((parsed.schemaVersion ?? 1) < SCHEMA_VERSION) {
+      const fresh = createSampleDatabase();
+      if (parsed.settings?.theme) {
+        fresh.settings.theme = parsed.settings.theme;
+      }
+      saveDatabase(fresh);
+      return fresh;
+    }
 
-    const merged: ShelfDatabase = {
+    const fallback = createSampleDatabase();
+    return {
       schemaVersion: SCHEMA_VERSION,
       games: parsed.games,
       players: Array.isArray(parsed.players) ? parsed.players : fallback.players,
-      plays:
-        Array.isArray(parsed.plays) && (parsed.plays.length > 0 || !isUpgradingFromV1)
-          ? parsed.plays
-          : fallback.plays,
-      filterPresets:
-        Array.isArray(parsed.filterPresets) && parsed.filterPresets.length > 0
-          ? parsed.filterPresets
-          : fallback.filterPresets,
+      plays: Array.isArray(parsed.plays) ? parsed.plays : [],
+      filterPresets: Array.isArray(parsed.filterPresets)
+        ? parsed.filterPresets
+        : fallback.filterPresets,
       settings: {
         ...fallback.settings,
         ...(parsed.settings ?? {}),
       },
       users: Array.isArray(parsed.users) ? parsed.users : fallback.users,
-      communityRatings: Array.isArray(parsed.communityRatings)
-        ? parsed.communityRatings
-        : fallback.communityRatings,
+      communityRatings: [],
       comments: Array.isArray(parsed.comments) ? parsed.comments : fallback.comments,
-      reports: Array.isArray(parsed.reports) ? parsed.reports : fallback.reports,
+      reports: Array.isArray(parsed.reports) ? parsed.reports : [],
       blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
-      notifications: Array.isArray(parsed.notifications)
-        ? parsed.notifications
-        : fallback.notifications,
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       activeUserId:
         parsed.activeUserId !== undefined ? parsed.activeUserId : fallback.activeUserId,
       lastSavedAt: parsed.lastSavedAt ?? new Date().toISOString(),
     };
-
-    if (isUpgradingFromV1) {
-      saveDatabase(merged);
-    }
-    return merged;
   } catch (err) {
-    console.error('Failed to read localStorage, falling back to sample data:', err);
+    console.error('Failed to read localStorage, falling back to Emmett shelf data:', err);
     return createSampleDatabase();
   }
 }
