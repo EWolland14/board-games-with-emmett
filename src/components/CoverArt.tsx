@@ -4,9 +4,9 @@ import { getCoverRecord } from '../storage/imageStore';
 
 interface CoverArtProps {
   game: Game;
-  /** 'thumb' uses the lightweight resized grid cache; 'full' loads full resolution on Detail page. */
+  /** 'thumb' uses the resized grid cache or /covers file; 'full' loads full resolution on Detail page. */
   variant?: 'thumb' | 'full';
-  /** Preloaded thumbnail map from App state for instant rendering without per-card IDB hits. */
+  /** Preloaded cover map from App state for instant rendering. */
   thumbSrc?: string;
   compact?: boolean;
 }
@@ -41,7 +41,7 @@ export function CoverArt({
 
   useEffect(() => {
     setImgFailed(false);
-    if (variant !== 'full' || !game.cover.hasLocalImage) {
+    if (variant !== 'full') {
       setFullSrc(null);
       return;
     }
@@ -50,13 +50,15 @@ export function CoverArt({
     getCoverRecord(game.id).then((rec) => {
       if (!cancelled && rec?.fullDataUrl) {
         setFullSrc(rec.fullDataUrl);
+      } else if (!cancelled) {
+        setFullSrc(null);
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [game.id, game.cover.hasLocalImage, game.cover.fetchedAt, variant]);
+  }, [game.id, game.cover.hasLocalImage, game.cover.fetchedAt, game.cover.sourceUrl, thumbSrc, variant]);
 
   const resolvedSrc =
     variant === 'full'

@@ -1,6 +1,7 @@
 /**
  * Lightweight zero-dependency production server for Google Cloud Run.
  * - Serves the built Vite SPA from ./dist
+ * - Serves & persists /api/covers (saving to dist/covers for the running container)
  * - Handles /api/health and /api/proxy (for BGG XML API & cover image fetching)
  * - Listens on 0.0.0.0:$PORT (defaults to 8080 for Cloud Run)
  */
@@ -12,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
+const COVERS_DIR = path.join(DIST_DIR, 'covers');
+const MANIFEST_PATH = path.join(COVERS_DIR, 'manifest.json');
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = '0.0.0.0';
 
@@ -26,11 +29,108 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+function sanitizeGameId(raw) {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+async function readManifest() {
+  try {
+    const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeManifest(manifest) {
+  await fs.mkdir(COVERS_DIR, { recursive: true });
+  await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+}
+
+function readRequestBody(req, maxBytes = 15 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function handleCoversApi(req, res, parsedUrl) {
+  try {
+    const slug = sanitizeGameId(parsedUrl.pathname.replace(/^\/api\/covers\/?/, ''));
+
+    if (req.method === 'GET' && !slug) {
+      const manifest = await readManifest();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify(manifest));
+      return;
+    }
+
+    if (req.method === 'POST' && slug) {
+      const rawBody = await readRequestBody(req);
+      const body = JSON.parse(rawBody);
+      const match = /^data:image\/(webp|jpeg|jpg|png|gif|avif);base64,(.+)$/i.exec(
+        body?.dataUrl || ''
+      );
+      if (!match) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid image dataUrl.' }));
+        return;
+      }
+
+      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+      const filename = `${slug}.${ext}`;
+      await fs.mkdir(COVERS_DIR, { recursive: true });
+      await fs.writeFile(path.join(COVERS_DIR, filename), Buffer.from(match[2], 'base64'));
+
+      const url = `/covers/${filename}?v=${Date.now()}`;
+      const manifest = await readManifest();
+      manifest[slug] = url;
+      await writeManifest(manifest);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, gameId: slug, url }));
+      return;
+    }
+
+    if (req.method === 'DELETE' && slug) {
+      for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
+        await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+      }
+      const manifest = await readManifest();
+      delete manifest[slug];
+      await writeManifest(manifest);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Not found' }));
+  } catch (err) {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Cover error' }));
+  }
+}
 
 function isBlockedHost(hostname) {
   const h = hostname.toLowerCase();
@@ -44,7 +144,6 @@ function isBlockedHost(hostname) {
   ) {
     return true;
   }
-  // Block common private IPv4 ranges & cloud metadata IP
   if (/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) {
     return true;
   }
@@ -96,7 +195,6 @@ async function serveStatic(res, reqPath) {
   const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
   let filePath = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
 
-  // Prevent directory traversal outside DIST_DIR
   if (!filePath.startsWith(DIST_DIR)) {
     res.writeHead(403);
     res.end('Forbidden');
@@ -111,12 +209,11 @@ async function serveStatic(res, reqPath) {
     const content = await fs.readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
-    const cacheControl =
-      ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+    const isHashedAsset = safePath.startsWith('/assets/');
+    const cacheControl = isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
     res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': cacheControl });
     res.end(content);
   } catch {
-    // SPA fallback to index.html
     try {
       const indexHtml = await fs.readFile(path.join(DIST_DIR, 'index.html'));
       res.writeHead(200, {
@@ -137,6 +234,11 @@ const server = http.createServer(async (req, res) => {
   if (parsedUrl.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (parsedUrl.pathname === '/api/covers' || parsedUrl.pathname.startsWith('/api/covers/')) {
+    await handleCoversApi(req, res, parsedUrl);
     return;
   }
 

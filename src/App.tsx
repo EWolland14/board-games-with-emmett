@@ -29,6 +29,7 @@ import {
   deleteCoverRecord,
   getAllCoverThumbnails,
   getAllPlayPhotos,
+  isSupportedImageFile,
   saveCoverBlob,
 } from './storage/imageStore';
 import { createSampleDatabase } from './data/sampleData';
@@ -227,27 +228,65 @@ export function App() {
   };
 
   const handleQuickUploadCover = async (game: Game, file: File) => {
-    if (!isOwner || !file.type.startsWith('image/')) return;
+    if (!isOwner) {
+      showToast('Sign in as @emmett (Owner) to change cover art.');
+      return;
+    }
+    if (!isSupportedImageFile(file)) {
+      showToast('Unsupported file type. Use PNG, JPG, WebP, GIF, or AVIF.');
+      return;
+    }
     try {
       const rec = await saveCoverBlob(game.id, file);
-      handleInlineUpdateGame(
-        {
-          ...game,
-          cover: {
-            ...game.cover,
-            source: 'upload',
-            sourceUrl: null,
-            fetchedAt: rec.updatedAt,
-            hasLocalImage: true,
-          },
-          updatedAt: new Date().toISOString(),
-        },
-        rec.thumbDataUrl
+      setDb((prev) => ({
+        ...prev,
+        games: prev.games.map((g) =>
+          g.id === game.id
+            ? {
+                ...g,
+                cover: {
+                  ...g.cover,
+                  source: 'upload',
+                  sourceUrl: rec.serverUrl ?? null,
+                  fetchedAt: rec.updatedAt,
+                  hasLocalImage: true,
+                },
+                updatedAt: new Date().toISOString(),
+              }
+            : g
+        ),
+      }));
+      setThumbs((prev) => ({ ...prev, [game.id]: rec.thumbDataUrl }));
+      showToast(
+        rec.serverUrl
+          ? `Saved "${game.title}" cover to browser & project folder`
+          : `Saved "${game.title}" cover locally`
       );
-      showToast(`Uploaded cover art for "${game.title}"`);
-    } catch {
-      showToast('Could not read that image file.');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Could not save that cover image.'
+      );
     }
+  };
+
+  const handleModalCoverPersisted = (
+    gameId: string,
+    cover: Game['cover'],
+    thumbUrl: string | null
+  ) => {
+    if (!isOwner) return;
+    setDb((prev) => ({
+      ...prev,
+      games: prev.games.map((g) =>
+        g.id === gameId ? { ...g, cover, updatedAt: new Date().toISOString() } : g
+      ),
+    }));
+    setThumbs((prev) => {
+      const next = { ...prev };
+      if (thumbUrl) next[gameId] = thumbUrl;
+      else delete next[gameId];
+      return next;
+    });
   };
 
   const confirmDeleteGame = async () => {
@@ -856,6 +895,7 @@ export function App() {
         savedLocations={db.settings.savedLocations}
         savedTags={db.settings.savedTags}
         existingThumbSrc={editingGame ? thumbs[editingGame.id] : undefined}
+        onCoverPersisted={handleModalCoverPersisted}
         onSave={handleSaveGame}
         onClose={() => setFormOpen(false)}
       />

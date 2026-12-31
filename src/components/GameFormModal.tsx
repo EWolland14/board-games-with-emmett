@@ -20,6 +20,7 @@ import { validateGame, type ValidationErrors } from '../utils/validation';
 import {
   deleteCoverRecord,
   fetchAndCacheCoverUrl,
+  isSupportedImageFile,
   saveCoverBlob,
 } from '../storage/imageStore';
 import {
@@ -39,6 +40,11 @@ interface GameFormModalProps {
   savedLocations: string[];
   savedTags: string[];
   existingThumbSrc?: string;
+  onCoverPersisted?: (
+    gameId: string,
+    cover: Game['cover'],
+    thumbUrl: string | null
+  ) => void;
   onSave: (game: Game, updatedThumbUrl?: string | null) => void;
   onClose: () => void;
 }
@@ -154,6 +160,7 @@ export function GameFormModal({
   savedLocations,
   savedTags,
   existingThumbSrc,
+  onCoverPersisted,
   onSave,
   onClose,
 }: GameFormModalProps) {
@@ -380,28 +387,33 @@ export function GameFormModal({
 
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setCoverMessage('Please choose an image file (PNG, JPG, WebP, etc.).');
+    if (!isSupportedImageFile(file)) {
+      setCoverMessage('Please choose an image file (PNG, JPG, WebP, GIF, or AVIF).');
       return;
     }
     setCoverBusy(true);
     setCoverMessage(null);
     try {
       const record = await saveCoverBlob(draft.id, file);
+      const nextCover: Game['cover'] = {
+        ...draft.cover,
+        source: 'upload',
+        sourceUrl: record.serverUrl ?? null,
+        fetchedAt: record.updatedAt,
+        hasLocalImage: true,
+      };
       setPreviewThumb(record.thumbDataUrl);
       setCoverChanged(true);
-      setDraft((prev) => ({
-        ...prev,
-        cover: {
-          ...prev.cover,
-          source: 'upload',
-          sourceUrl: null,
-          fetchedAt: record.updatedAt,
-          hasLocalImage: true,
-        },
-      }));
+      setDraft((prev) => ({ ...prev, cover: nextCover }));
+      if (initialGame) {
+        onCoverPersisted?.(draft.id, nextCover, record.thumbDataUrl);
+      }
       setCoverUrlInput('');
-      setCoverMessage('Image uploaded, resized, and cached locally for offline use.');
+      setCoverMessage(
+        record.serverUrl
+          ? 'Cover saved to browser & project folder!'
+          : 'Cover uploaded and cached locally!'
+      );
     } catch (err) {
       setCoverMessage(err instanceof Error ? err.message : 'Failed to process uploaded image.');
     } finally {
@@ -419,32 +431,34 @@ export function GameFormModal({
     setCoverMessage(null);
     try {
       const record = await fetchAndCacheCoverUrl(draft.id, url);
+      const nextCover: Game['cover'] = {
+        ...draft.cover,
+        source: 'url',
+        sourceUrl: record.serverUrl ?? url,
+        fetchedAt: record.updatedAt,
+        hasLocalImage: true,
+      };
       setPreviewThumb(record.thumbDataUrl);
       setCoverChanged(true);
-      setDraft((prev) => ({
-        ...prev,
-        cover: {
-          ...prev.cover,
-          source: 'url',
-          sourceUrl: url,
-          fetchedAt: record.updatedAt,
-          hasLocalImage: true,
-        },
-      }));
-      setCoverMessage('Cover downloaded and cached locally for offline viewing.');
+      setDraft((prev) => ({ ...prev, cover: nextCover }));
+      if (initialGame) {
+        onCoverPersisted?.(draft.id, nextCover, record.thumbDataUrl);
+      }
+      setCoverMessage('Cover downloaded and saved!');
     } catch {
+      const nextCover: Game['cover'] = {
+        ...draft.cover,
+        source: 'url',
+        sourceUrl: url,
+        fetchedAt: new Date().toISOString(),
+        hasLocalImage: false,
+      };
       setPreviewThumb(url);
       setCoverChanged(true);
-      setDraft((prev) => ({
-        ...prev,
-        cover: {
-          ...prev.cover,
-          source: 'url',
-          sourceUrl: url,
-          fetchedAt: new Date().toISOString(),
-          hasLocalImage: false,
-        },
-      }));
+      setDraft((prev) => ({ ...prev, cover: nextCover }));
+      if (initialGame) {
+        onCoverPersisted?.(draft.id, nextCover, url);
+      }
       setCoverMessage(
         'Saved remote image URL (could not cache a local copy — may require internet to display).'
       );
@@ -456,19 +470,20 @@ export function GameFormModal({
   const handleResetPlaceholder = async () => {
     setCoverBusy(true);
     await deleteCoverRecord(draft.id);
+    const nextCover: Game['cover'] = {
+      ...draft.cover,
+      source: 'placeholder',
+      sourceUrl: null,
+      fetchedAt: null,
+      hasLocalImage: false,
+    };
     setPreviewThumb(undefined);
     setCoverChanged(true);
     setCoverUrlInput('');
-    setDraft((prev) => ({
-      ...prev,
-      cover: {
-        ...prev.cover,
-        source: 'placeholder',
-        sourceUrl: null,
-        fetchedAt: null,
-        hasLocalImage: false,
-      },
-    }));
+    setDraft((prev) => ({ ...prev, cover: nextCover }));
+    if (initialGame) {
+      onCoverPersisted?.(draft.id, nextCover, null);
+    }
     setCoverMessage('Reset to title placeholder.');
     setCoverBusy(false);
   };

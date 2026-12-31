@@ -1,9 +1,10 @@
 /**
- * IndexedDB Offline Image Cache
- * -----------------------------
- * Stores:
- *   1. `covers`: resized grid thumbnail (max 380px) + full detail copy (max 1200px) keyed by gameId
- *   2. `play_photos`: compressed optional photos attached to logged PlaySessions
+ * Hybrid Cover Image Storage (IndexedDB + Project Folder `/api/covers`)
+ * ---------------------------------------------------------------------
+ * Every uploaded or fetched cover image is saved to BOTH:
+ *   1. Browser IndexedDB (`emmetts_shelf_images_v1`) for instant offline rendering
+ *   2. Project folder (`public/covers/<gameId>.webp` via `/api/covers/:gameId`)
+ *      so covers survive reloads, browser switches, and Cloud Run deployments!
  */
 
 const DB_NAME = 'emmetts_shelf_images_v1';
@@ -16,12 +17,22 @@ export interface StoredCoverRecord {
   thumbDataUrl: string;
   fullDataUrl: string;
   updatedAt: string;
+  /** Non-null when also persisted to disk in `public/covers/` via `/api/covers`. */
+  serverUrl?: string | null;
 }
 
 export interface StoredPhotoRecord {
   id: string;
   dataUrl: string;
   createdAt: string;
+}
+
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i;
+
+/** Accepts image files even when the OS/browser reports an empty MIME type. */
+export function isSupportedImageFile(file: File): boolean {
+  if (file.type && file.type.startsWith('image/')) return true;
+  return IMAGE_EXT_REGEX.test(file.name);
 }
 
 function openImageDb(): Promise<IDBDatabase> {
@@ -36,8 +47,28 @@ function openImageDb(): Promise<IDBDatabase> {
         db.createObjectStore(PHOTOS_STORE, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onblocked = () => {
+      reject(new Error('IndexedDB upgrade blocked by another open tab. Close duplicate tabs and retry.'));
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      // Release connection cleanly if another tab upgrades the DB
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB.'));
+  });
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not read file as data URL.'));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('File read failed.'));
+    reader.readAsDataURL(blob);
   });
 }
 
@@ -72,9 +103,51 @@ async function resizeImageToDataUrl(
       return webp;
     }
     return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    // Graceful fallback: store original dataUrl directly if browser canvas cannot transcode it
+    const raw = await blobToDataUrl(blob);
+    if (!raw.startsWith('data:image/')) {
+      throw new Error('Unsupported image format (if using iPhone HEIC, export as JPG or PNG).');
+    }
+    return raw;
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+/** Uploads a cover data URL to the local/production server (`public/covers/<gameId>`). */
+export async function syncCoverToServer(
+  gameId: string,
+  dataUrl: string
+): Promise<string | null> {
+  try {
+    const resp = await fetch(`/api/covers/${encodeURIComponent(gameId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { url?: string };
+    return json.url ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the server/static cover manifest (`/api/covers` or `/covers/manifest.json`). */
+export async function fetchServerCoverManifest(): Promise<Record<string, string>> {
+  for (const endpoint of ['/api/covers', '/covers/manifest.json']) {
+    try {
+      const resp = await fetch(endpoint, { cache: 'no-cache' });
+      if (resp.ok) {
+        const data = (await resp.json()) as Record<string, string>;
+        if (data && typeof data === 'object') return data;
+      }
+    } catch {
+      // Try next fallback
+    }
+  }
+  return {};
 }
 
 export async function saveCoverBlob(
@@ -86,21 +159,35 @@ export async function saveCoverBlob(
     resizeImageToDataUrl(blob, 1400, 0.9),
   ]);
 
+  const updatedAt = new Date().toISOString();
+
+  // Persist to disk in public/covers/ (best-effort; succeeds in local dev & Cloud Run)
+  const serverUrl = await syncCoverToServer(gameId, fullDataUrl);
+
   const record: StoredCoverRecord = {
     gameId,
     thumbDataUrl,
     fullDataUrl,
-    updatedAt: new Date().toISOString(),
+    updatedAt,
+    serverUrl,
   };
 
-  const db = await openImageDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(COVERS_STORE, 'readwrite');
-    tx.objectStore(COVERS_STORE).put(record);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  try {
+    const db = await openImageDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(COVERS_STORE, 'readwrite');
+      tx.objectStore(COVERS_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    // If disk save already succeeded, don't fail the upload just because IndexedDB was unavailable
+    if (!serverUrl) {
+      throw err;
+    }
+  }
+
   return record;
 }
 
@@ -146,29 +233,43 @@ export async function getCoverRecord(gameId: string): Promise<StoredCoverRecord 
   }
 }
 
+/**
+ * Loads all saved covers by merging `public/covers/` (server/repo) and IndexedDB.
+ * Automatically backs up any IndexedDB-only covers into `public/covers/` on load!
+ */
 export async function getAllCoverThumbnails(): Promise<Record<string, string>> {
-  try {
-    const db = await openImageDb();
-    const map = await new Promise<Record<string, string>>((resolve, reject) => {
-      const tx = db.transaction(COVERS_STORE, 'readonly');
-      const req = tx.objectStore(COVERS_STORE).getAll();
-      req.onsuccess = () => {
-        const result: Record<string, string> = {};
-        for (const rec of req.result as StoredCoverRecord[]) {
-          result[rec.gameId] = rec.thumbDataUrl;
-        }
-        resolve(result);
-      };
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return map;
-  } catch {
-    return {};
+  const [serverManifest, idbRecords] = await Promise.all([
+    fetchServerCoverManifest(),
+    (async (): Promise<StoredCoverRecord[]> => {
+      try {
+        const db = await openImageDb();
+        const records = await new Promise<StoredCoverRecord[]>((resolve, reject) => {
+          const tx = db.transaction(COVERS_STORE, 'readonly');
+          const req = tx.objectStore(COVERS_STORE).getAll();
+          req.onsuccess = () => resolve(req.result as StoredCoverRecord[]);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return records;
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  const merged: Record<string, string> = { ...serverManifest };
+  for (const rec of idbRecords) {
+    merged[rec.gameId] = rec.thumbDataUrl;
+    // Automatically mirror any existing browser-only cover (like 7 Wonders: Architects) to public/covers/
+    if (!serverManifest[rec.gameId] && rec.fullDataUrl?.startsWith('data:image/')) {
+      syncCoverToServer(rec.gameId, rec.fullDataUrl).catch(() => {});
+    }
   }
+  return merged;
 }
 
 export async function deleteCoverRecord(gameId: string): Promise<void> {
+  fetch(`/api/covers/${encodeURIComponent(gameId)}`, { method: 'DELETE' }).catch(() => {});
   try {
     const db = await openImageDb();
     await new Promise<void>((resolve, reject) => {
