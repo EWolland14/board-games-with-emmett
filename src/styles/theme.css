@@ -2651,3 +2651,89 @@ body {
   row-gap: 30px;
   padding-top: 8px;
 }
+
+
+/* ==========================================================================
+   Adaptive Full-Artwork Box Framing (Handles Portrait, Square, & Wide Boxes)
+   ========================================================================== */
+
+/* Real cover images render 100% uncropped at their exact natural aspect ratio
+   inside a calm recessed card mat, with a physical box shadow directly on the cover. */
+.tabletop-frame:has(.cover-img) {
+  aspect-ratio: auto;
+  height: 232px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 10%, var(--bg-inset));
+  box-shadow: inset 0 1px 6px rgba(18, 10, 4, 0.14);
+}
+
+[data-theme='dark'] .tabletop-frame:has(.cover-img) {
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 14%, #140e0a);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+
+.tabletop-frame:has(.cover-img) .cover-img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: transparent;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--frame-border, #9e7540) 50%, transparent);
+  box-shadow:
+    0 8px 18px rgba(14, 8, 3, 0.34),
+    0 2px 5px rgba(14, 8, 3, 0.22);
+}
+
+/* Placeholder plaques match the exact same visual stage height so rows stay aligned */
+.tabletop-frame:has(.cover-placeholder) {
+  aspect-ratio: auto;
+  height: 232px;
+}
+
+/* Game Detail cover adapts naturally to any box shape (tall, square, or wide) */
+.themed-detail-hero .detail-cover-frame:has(.cover-img) {
+  aspect-ratio: auto;
+  min-height: 220px;
+  max-height: 460px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 10%, var(--bg-inset));
+}
+
+[data-theme='dark'] .themed-detail-hero .detail-cover-frame:has(.cover-img) {
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 14%, #140e0a);
+}
+
+.themed-detail-hero .detail-cover-frame:has(.cover-img) .cover-img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 432px;
+  object-fit: contain;
+  background: transparent;
+  border-radius: 6px;
+  box-shadow:
+    0 12px 26px rgba(14, 8, 3, 0.36),
+    0 3px 6px rgba(14, 8, 3, 0.22);
+}
+
+/* List view thumbnail also keeps entire box art visible without cropping */
+.game-list-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-inset);
+}
+
+.game-list-thumb .cover-img {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}

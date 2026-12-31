@@ -82,8 +82,8 @@ export async function saveCoverBlob(
   blob: Blob
 ): Promise<StoredCoverRecord> {
   const [thumbDataUrl, fullDataUrl] = await Promise.all([
-    resizeImageToDataUrl(blob, 380, 0.82),
-    resizeImageToDataUrl(blob, 1200, 0.88),
+    resizeImageToDataUrl(blob, 560, 0.86),
+    resizeImageToDataUrl(blob, 1400, 0.9),
   ]);
 
   const record: StoredCoverRecord = {
