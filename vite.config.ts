@@ -10,19 +10,18 @@ function sanitizeGameId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-async function readManifest(): Promise<Record<string, string>> {
-  try {
-    const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-async function writeManifest(manifest: Record<string, string>): Promise<void> {
+async function rebuildManifestFromDisk(): Promise<Record<string, string>> {
   await fs.mkdir(COVERS_DIR, { recursive: true });
+  const files = await fs.readdir(COVERS_DIR);
+  const manifest: Record<string, string> = {};
+  for (const file of files) {
+    const m = /^([a-zA-Z0-9_-]+)\.(webp|jpg|jpeg|png|gif|avif)$/i.exec(file);
+    if (!m) continue;
+    const stat = await fs.stat(path.join(COVERS_DIR, file));
+    manifest[m[1]] = `/covers/${file}?v=${Math.trunc(stat.mtimeMs)}`;
+  }
   await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+  return manifest;
 }
 
 function readRequestBody(req: any, maxBytes = 15 * 1024 * 1024): Promise<string> {
@@ -60,7 +59,7 @@ function localShelfApi(): Plugin {
         const slug = sanitizeGameId(reqUrl.pathname.replace(/^\/+/, ''));
 
         if (req.method === 'GET' && !slug) {
-          const manifest = await readManifest();
+          const manifest = await rebuildManifestFromDisk();
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
           res.setHeader('Cache-Control', 'no-cache');
@@ -85,7 +84,6 @@ function localShelfApi(): Plugin {
           const filename = `${slug}.${ext}`;
 
           await fs.mkdir(COVERS_DIR, { recursive: true });
-          // Remove any previous extension for this gameId
           for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
             if (oldExt !== ext) {
               await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
@@ -93,14 +91,10 @@ function localShelfApi(): Plugin {
           }
           await fs.writeFile(path.join(COVERS_DIR, filename), buf);
 
-          const url = `/covers/${filename}?v=${Date.now()}`;
-          const manifest = await readManifest();
-          manifest[slug] = url;
-          await writeManifest(manifest);
-
+          const manifest = await rebuildManifestFromDisk();
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: true, gameId: slug, url }));
+          res.end(JSON.stringify({ ok: true, gameId: slug, url: manifest[slug] }));
           return;
         }
 
@@ -108,9 +102,7 @@ function localShelfApi(): Plugin {
           for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
             await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
           }
-          const manifest = await readManifest();
-          delete manifest[slug];
-          await writeManifest(manifest);
+          await rebuildManifestFromDisk();
 
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');

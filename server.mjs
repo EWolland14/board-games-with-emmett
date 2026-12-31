@@ -41,19 +41,18 @@ function sanitizeGameId(raw) {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-async function readManifest() {
-  try {
-    const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-async function writeManifest(manifest) {
+async function rebuildManifestFromDisk() {
   await fs.mkdir(COVERS_DIR, { recursive: true });
+  const files = await fs.readdir(COVERS_DIR);
+  const manifest = {};
+  for (const file of files) {
+    const m = /^([a-zA-Z0-9_-]+)\.(webp|jpg|jpeg|png|gif|avif)$/i.exec(file);
+    if (!m) continue;
+    const stat = await fs.stat(path.join(COVERS_DIR, file));
+    manifest[m[1]] = `/covers/${file}?v=${Math.trunc(stat.mtimeMs)}`;
+  }
   await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+  return manifest;
 }
 
 function readRequestBody(req, maxBytes = 15 * 1024 * 1024) {
@@ -79,7 +78,7 @@ async function handleCoversApi(req, res, parsedUrl) {
     const slug = sanitizeGameId(parsedUrl.pathname.replace(/^\/api\/covers\/?/, ''));
 
     if (req.method === 'GET' && !slug) {
-      const manifest = await readManifest();
+      const manifest = await rebuildManifestFromDisk();
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify(manifest));
       return;
@@ -100,15 +99,16 @@ async function handleCoversApi(req, res, parsedUrl) {
       const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
       const filename = `${slug}.${ext}`;
       await fs.mkdir(COVERS_DIR, { recursive: true });
+      for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
+        if (oldExt !== ext) {
+          await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+        }
+      }
       await fs.writeFile(path.join(COVERS_DIR, filename), Buffer.from(match[2], 'base64'));
 
-      const url = `/covers/${filename}?v=${Date.now()}`;
-      const manifest = await readManifest();
-      manifest[slug] = url;
-      await writeManifest(manifest);
-
+      const manifest = await rebuildManifestFromDisk();
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, gameId: slug, url }));
+      res.end(JSON.stringify({ ok: true, gameId: slug, url: manifest[slug] }));
       return;
     }
 
@@ -116,9 +116,7 @@ async function handleCoversApi(req, res, parsedUrl) {
       for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
         await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
       }
-      const manifest = await readManifest();
-      delete manifest[slug];
-      await writeManifest(manifest);
+      await rebuildManifestFromDisk();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
       return;
