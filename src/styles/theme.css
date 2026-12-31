@@ -2478,3 +2478,176 @@ body {
   border: 2px solid rgba(182, 145, 92, 0.52);
   box-shadow: 0 10px 24px rgba(18, 10, 4, 0.24);
 }
+
+
+/* ==========================================================================
+   Per-Game Thematic Frames & High-Contrast Tabletop Elevation
+   ========================================================================== */
+
+.tabletop-card {
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--frame-rim-light, linear-gradient(170deg, #fbf5e9 0%, #f0e4cd 100%));
+  border: 2.5px solid var(--frame-border, #9e7540);
+  box-shadow:
+    0 0 0 1px rgba(15, 8, 3, 0.55),
+    0 16px 32px rgba(10, 5, 2, 0.52),
+    0 4px 10px rgba(10, 5, 2, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='dark'] .tabletop-card {
+  background: var(--frame-rim-dark, linear-gradient(170deg, #2d2219 0%, #201711 100%));
+  border: 2.5px solid var(--frame-border, #8f6b36);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    0 18px 36px rgba(0, 0, 0, 0.68),
+    0 4px 10px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 240, 210, 0.14);
+}
+
+.tabletop-card:hover {
+  transform: translateY(-7px);
+  border-color: var(--frame-accent, var(--gold-brass));
+  box-shadow:
+    0 0 0 3px var(--frame-glow, var(--gold-glow)),
+    0 24px 44px rgba(8, 4, 1, 0.62),
+    0 8px 18px rgba(8, 4, 1, 0.4);
+}
+
+.tabletop-card:focus-visible {
+  outline: none;
+  border-color: var(--frame-accent, var(--gold-brass));
+  box-shadow:
+    0 0 0 3px var(--frame-glow, var(--gold-glow)),
+    0 20px 36px rgba(8, 4, 1, 0.54);
+}
+
+.tabletop-card-inner {
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--frame-border, #9e7540) 48%, transparent);
+  background: #fdfaf3;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme='dark'] .tabletop-card-inner {
+  background: #1b140f;
+  border-color: color-mix(in srgb, var(--frame-accent, #d4a351) 34%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.06);
+}
+
+/* Themed Corner Filigree */
+.tabletop-card .card-corner {
+  width: 14px;
+  height: 14px;
+  border-color: var(--frame-border, #9e7540);
+}
+
+.tabletop-card .card-corner.tl {
+  top: 4px;
+  left: 4px;
+  border-top-width: 2.5px;
+  border-left-width: 2.5px;
+}
+
+.tabletop-card .card-corner.tr {
+  top: 4px;
+  right: 4px;
+  border-top-width: 2.5px;
+  border-right-width: 2.5px;
+}
+
+.tabletop-card .card-corner.bl {
+  bottom: 4px;
+  left: 4px;
+  border-bottom-width: 2.5px;
+  border-left-width: 2.5px;
+}
+
+.tabletop-card .card-corner.br {
+  bottom: 4px;
+  right: 4px;
+  border-bottom-width: 2.5px;
+  border-right-width: 2.5px;
+}
+
+.tabletop-card:hover .card-corner {
+  border-color: var(--frame-accent, var(--gold-brass));
+}
+
+/* Top-Center Thematic Crest Medallion */
+.card-crest {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--frame-mat, #241910);
+  color: var(--frame-accent, #e0b25f);
+  border: 2px solid var(--frame-border, #9e7540);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 0 3px 8px rgba(10, 5, 2, 0.45);
+  z-index: 5;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tabletop-card:hover .card-crest {
+  border-color: var(--frame-accent, var(--gold-brass));
+  transform: translateX(-50%) scale(1.1);
+  box-shadow: 0 0 10px var(--frame-glow, var(--gold-glow));
+}
+
+/* Recessed Art Mat — preserves full uploaded box art cleanly */
+.tabletop-frame {
+  aspect-ratio: 5 / 4;
+  margin: 8px 8px 0;
+  border-radius: 8px;
+  background: var(--frame-mat, #231912);
+  border: 2px solid color-mix(in srgb, var(--frame-border, #9e7540) 75%, transparent);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.32),
+    0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.tabletop-frame .cover-img {
+  object-fit: contain;
+  background: var(--frame-mat, #231912);
+}
+
+/* Higher-contrast themed list row */
+.themed-list-row {
+  border-left: 5px solid var(--frame-border, var(--gold-brass));
+}
+
+.themed-list-row:hover {
+  border-color: var(--frame-accent, var(--gold-brass));
+  box-shadow: 0 0 0 2px var(--frame-glow, var(--gold-glow)), 0 14px 28px rgba(10, 5, 2, 0.44);
+}
+
+/* Themed Game Detail Hero */
+.themed-detail-hero {
+  border: 2px solid var(--frame-border, var(--border-strong));
+  box-shadow:
+    0 0 0 1px rgba(12, 6, 2, 0.42),
+    0 18px 36px rgba(10, 5, 2, 0.46);
+}
+
+.themed-detail-hero .detail-cover-frame {
+  aspect-ratio: 5 / 4;
+  background: var(--frame-mat, #231912);
+  border: 2.5px solid var(--frame-border, var(--gold-brass));
+}
+
+.themed-detail-hero .detail-cover-frame .cover-img {
+  object-fit: contain;
+}
+
+.minimal-grid {
+  row-gap: 30px;
+  padding-top: 8px;
+}

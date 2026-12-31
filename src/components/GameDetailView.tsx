@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   ClipboardList,
@@ -27,6 +27,7 @@ import {
 } from '../utils/validation';
 import { computeGamePlaySummary } from '../utils/stats';
 import { fetchCoverForGame } from '../services/bggService';
+import { getGameFrameTheme } from '../utils/cardFrames';
 import { CoverArt } from './CoverArt';
 import { RulesVideoSection } from './RulesVideoSection';
 import { ChatThreadSection } from './ChatThreadSection';
@@ -120,6 +121,15 @@ export function GameDetailView({
   );
 
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  const frame = getGameFrameTheme(game);
+  const heroFrameVars = {
+    '--frame-border': frame.border,
+    '--frame-accent': frame.accent,
+    '--frame-glow': frame.glow,
+    '--frame-mat': frame.matBg,
+    '--frame-rim-light': frame.rimLight,
+    '--frame-rim-dark': frame.rimDark,
+  } as CSSProperties;
 
   const handleRefreshCover = async () => {
     setRefreshingCover(true);
@@ -184,7 +194,7 @@ export function GameDetailView({
       </div>
 
       {/* CLEAN HERO */}
-      <section className="detail-hero">
+      <section className="detail-hero themed-detail-hero" style={heroFrameVars}>
         <div className="detail-cover-box">
           <div className="detail-cover-frame">
             <CoverArt game={game} variant="full" thumbSrc={thumbSrc} />

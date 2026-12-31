@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { Clock, Layers, Upload, Users } from 'lucide-react';
 import type { Game } from '../types/models';
 import { formatPlayerCount, formatPlaytime } from '../utils/validation';
+import { getGameFrameTheme } from '../utils/cardFrames';
 import { CoverArt } from './CoverArt';
 
 interface GameCardProps {
@@ -24,11 +25,22 @@ export function GameCard({
   onQuickUploadCover,
 }: GameCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const frame = getGameFrameTheme(game);
+
+  const frameVars = {
+    '--frame-border': frame.border,
+    '--frame-accent': frame.accent,
+    '--frame-glow': frame.glow,
+    '--frame-mat': frame.matBg,
+    '--frame-rim-light': frame.rimLight,
+    '--frame-rim-dark': frame.rimDark,
+  } as CSSProperties;
 
   if (viewMode === 'list') {
     return (
       <div
-        className="game-list-row"
+        className="game-list-row themed-list-row"
+        style={frameVars}
         role="button"
         tabIndex={0}
         onClick={() => onSelect(game.id)}
@@ -39,13 +51,13 @@ export function GameCard({
           }
         }}
       >
-        <div className="game-list-thumb">
+        <div className="game-list-thumb" style={{ borderColor: frame.border }}>
           <CoverArt game={game} variant="thumb" thumbSrc={thumbSrc} compact />
         </div>
 
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="font-display" style={{ fontWeight: 700, fontSize: 17 }}>
+            <span className="font-display" style={{ fontWeight: 700, fontSize: 18 }}>
               {game.title}
             </span>
             {game.isCooperative && <span className="tag-pill coop">Co-op</span>}
@@ -91,6 +103,7 @@ export function GameCard({
   return (
     <article
       className="game-card tabletop-card"
+      style={frameVars}
       role="button"
       tabIndex={0}
       onClick={() => onSelect(game.id)}
@@ -101,11 +114,16 @@ export function GameCard({
         }
       }}
     >
-      {/* Decorative antique-brass corner filigree */}
+      {/* Game-themed corner filigree brackets */}
       <span className="card-corner tl" aria-hidden="true" />
       <span className="card-corner tr" aria-hidden="true" />
       <span className="card-corner bl" aria-hidden="true" />
       <span className="card-corner br" aria-hidden="true" />
+
+      {/* Subtle thematic crest medallion centered on top frame edge */}
+      <span className="card-crest" aria-hidden="true" title={frame.label}>
+        {frame.emblem}
+      </span>
 
       <div className="tabletop-card-inner">
         <div className="game-card-cover-wrap tabletop-frame">
@@ -172,7 +190,7 @@ export function GameCard({
               </span>
             )}
             {playCount > 0 && (
-              <span style={{ marginLeft: 'auto', color: 'var(--accent-primary)', fontWeight: 600 }}>
+              <span style={{ marginLeft: 'auto', color: 'var(--frame-border)', fontWeight: 700 }}>
                 {playCount}×
               </span>
             )}
