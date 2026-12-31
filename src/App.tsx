@@ -28,9 +28,11 @@ import {
   clearAllCoverRecords,
   deleteCoverRecord,
   getAllCoverThumbnails,
+  getAllGameplayPhotos,
   getAllPlayPhotos,
   isSupportedImageFile,
   saveCoverBlob,
+  saveGameplayBlob,
 } from './storage/imageStore';
 import { createSampleDatabase } from './data/sampleData';
 import { LibraryView } from './components/LibraryView';
@@ -54,6 +56,7 @@ export function App() {
   const [logPlayGameId, setLogPlayGameId] = useState<string | null>(null);
 
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [gameplayPhotos, setGameplayPhotos] = useState<Record<string, string>>({});
   const [playPhotos, setPlayPhotos] = useState<Record<string, string>>({});
 
   // Modals
@@ -87,6 +90,7 @@ export function App() {
 
   useEffect(() => {
     getAllCoverThumbnails().then(setThumbs);
+    getAllGameplayPhotos().then(setGameplayPhotos);
     getAllPlayPhotos().then(setPlayPhotos);
   }, []);
 
@@ -266,6 +270,24 @@ export function App() {
       showToast(
         err instanceof Error ? err.message : 'Could not save that cover image.'
       );
+    }
+  };
+
+  const handleUploadGameplayPhoto = async (game: Game, file: File) => {
+    if (!isOwner) {
+      showToast('Sign in as @emmett (Owner) to update gameplay photos.');
+      return;
+    }
+    if (!isSupportedImageFile(file)) {
+      showToast('Unsupported file type. Use PNG, JPG, WebP, GIF, or AVIF.');
+      return;
+    }
+    try {
+      const res = await saveGameplayBlob(game.id, file);
+      setGameplayPhotos((prev) => ({ ...prev, [game.id]: res.dataUrl }));
+      showToast(`Saved gameplay photo for "${game.title}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not save gameplay photo.');
     }
   };
 
@@ -677,11 +699,13 @@ export function App() {
             currentUser={currentUser}
             loungeRules={db.settings.loungeRules}
             thumbSrc={thumbs[selectedGame.id]}
+            gameplaySrc={gameplayPhotos[selectedGame.id]}
             canManageLibrary={isOwner}
             onBack={() => setActivePage('library')}
             onEdit={openEditModal}
             onUpdateGame={handleInlineUpdateGame}
             onQuickUploadCover={handleQuickUploadCover}
+            onUploadGameplayPhoto={handleUploadGameplayPhoto}
             onDelete={(g) => setPendingDeleteGame(g)}
             onQuickLogPlay={(gid) => {
               setLogPlayGameId(gid);

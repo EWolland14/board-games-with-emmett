@@ -5,12 +5,15 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  Image as ImageIcon,
   Layers,
+  Maximize2,
   RefreshCw,
   Trash2,
   Trophy,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   ChatMessage,
@@ -42,11 +45,13 @@ interface GameDetailViewProps {
   currentUser: UserProfile | null;
   loungeRules: string;
   thumbSrc?: string;
+  gameplaySrc?: string;
   canManageLibrary: boolean;
   onBack: () => void;
   onEdit: (game: Game) => void;
   onUpdateGame: (updated: Game, newThumbUrl?: string | null) => void;
   onQuickUploadCover: (game: Game, file: File) => void;
+  onUploadGameplayPhoto: (game: Game, file: File) => void;
   onDelete: (game: Game) => void;
   onQuickLogPlay: (gameId: string) => void;
   onDeletePlay: (play: PlaySession) => void;
@@ -78,11 +83,13 @@ export function GameDetailView({
   currentUser,
   loungeRules,
   thumbSrc,
+  gameplaySrc,
   canManageLibrary,
   onBack,
   onEdit,
   onUpdateGame,
   onQuickUploadCover,
+  onUploadGameplayPhoto,
   onDelete,
   onQuickLogPlay,
   onDeletePlay,
@@ -98,7 +105,9 @@ export function GameDetailView({
   const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const [refreshingCover, setRefreshingCover] = useState(false);
   const [coverNote, setCoverNote] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const gameplayFileRef = useRef<HTMLInputElement>(null);
 
   const selfPlayer = players.find((p) => p.isSelf) ?? players[0];
   const summary = useMemo(
@@ -339,76 +348,188 @@ export function GameDetailView({
 
       {/* TAB 1: OVERVIEW */}
       {detailTab === 'overview' && (
-        <div className="detail-grid">
-          <section className="panel">
-            <h2 className="panel-title">Notes</h2>
-            {game.notes ? (
-              <p style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--text-secondary)' }}>
-                {game.notes}
-              </p>
-            ) : (
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13.5 }}>
-                No personal notes yet.
-              </p>
-            )}
-            {game.playtimeNotes && (
-              <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-                <strong>Playtime:</strong> {game.playtimeNotes}
-              </p>
-            )}
-          </section>
-
-          <section className="panel">
-            <h2 className="panel-title">Shelf Details</h2>
-            <div className="kv-list">
-              <span className="kv-label">Location</span>
-              <span className="kv-value">{game.location || 'Main Shelf'}</span>
-
-              <span className="kv-label">Condition</span>
-              <span className="kv-value">{game.condition}</span>
-
-              <span className="kv-label">Pieces</span>
-              <span className="kv-value">
-                {game.missingPieces
-                  ? `Missing: ${game.missingPiecesNotes || 'Yes'}`
-                  : 'Complete'}
-              </span>
-
-              {game.bggId && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* GAMEPLAY & PIECES ON THE TABLE SHOWCASE */}
+          <section className="panel gameplay-showcase" style={heroFrameVars}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginBottom: 14,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <h2 className="panel-title" style={{ margin: 0 }}>
+                  <ImageIcon size={17} color="var(--frame-border, var(--accent-primary))" />
+                  Gameplay &amp; Pieces on the Table
+                </h2>
+                <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  See how {game.title} looks set up with its board, cards, and pieces.
+                  {gameplaySrc ? ' Click image to zoom.' : ''}
+                </p>
+              </div>
+              {canManageLibrary && (
                 <>
-                  <span className="kv-label">BoardGameGeek</span>
-                  <span className="kv-value">
-                    <a
-                      href={`https://boardgamegeek.com/boardgame/${game.bggId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                    >
-                      BGG #{game.bggId}
-                      {game.bggRating ? ` (${game.bggRating.toFixed(1)})` : ''}
-                      <ExternalLink size={12} />
-                    </a>
-                  </span>
-                </>
-              )}
-
-              {game.publisherUrl && (
-                <>
-                  <span className="kv-label">Publisher</span>
-                  <span className="kv-value">
-                    <a
-                      href={game.publisherUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                    >
-                      Visit site <ExternalLink size={12} />
-                    </a>
-                  </span>
+                  <input
+                    ref={gameplayFileRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onUploadGameplayPhoto(game, file);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => gameplayFileRef.current?.click()}
+                  >
+                    <Upload size={13} />
+                    {gameplaySrc ? 'Swap Photo' : 'Upload Table Photo'}
+                  </button>
                 </>
               )}
             </div>
+
+            {gameplaySrc ? (
+              <button
+                type="button"
+                className="gameplay-photo-frame"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={`View full-size gameplay and pieces photo for ${game.title}`}
+              >
+                <img
+                  src={gameplaySrc}
+                  alt={`${game.title} gameplay setup and pieces`}
+                  className="gameplay-photo-img"
+                  loading="lazy"
+                />
+                <span className="gameplay-zoom-pill">
+                  <Maximize2 size={12} /> Inspect Pieces
+                </span>
+              </button>
+            ) : (
+              <div
+                style={{
+                  padding: '28px 16px',
+                  textAlign: 'center',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px dashed var(--border-strong)',
+                  color: 'var(--text-muted)',
+                  fontSize: 13.5,
+                }}
+              >
+                No gameplay setup photo added yet.
+              </div>
+            )}
           </section>
+
+          <div className="detail-grid">
+            <section className="panel">
+              <h2 className="panel-title">Notes</h2>
+              {game.notes ? (
+                <p style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--text-secondary)' }}>
+                  {game.notes}
+                </p>
+              ) : (
+                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13.5 }}>
+                  No personal notes yet.
+                </p>
+              )}
+              {game.playtimeNotes && (
+                <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  <strong>Playtime:</strong> {game.playtimeNotes}
+                </p>
+              )}
+            </section>
+
+            <section className="panel">
+              <h2 className="panel-title">Shelf Details</h2>
+              <div className="kv-list">
+                <span className="kv-label">Location</span>
+                <span className="kv-value">{game.location || 'Main Shelf'}</span>
+
+                <span className="kv-label">Condition</span>
+                <span className="kv-value">{game.condition}</span>
+
+                <span className="kv-label">Pieces</span>
+                <span className="kv-value">
+                  {game.missingPieces
+                    ? `Missing: ${game.missingPiecesNotes || 'Yes'}`
+                    : 'Complete'}
+                </span>
+
+                {game.bggId && (
+                  <>
+                    <span className="kv-label">BoardGameGeek</span>
+                    <span className="kv-value">
+                      <a
+                        href={`https://boardgamegeek.com/boardgame/${game.bggId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        BGG #{game.bggId}
+                        {game.bggRating ? ` (${game.bggRating.toFixed(1)})` : ''}
+                        <ExternalLink size={12} />
+                      </a>
+                    </span>
+                  </>
+                )}
+
+                {game.publisherUrl && (
+                  <>
+                    <span className="kv-label">Publisher</span>
+                    <span className="kv-value">
+                      <a
+                        href={game.publisherUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        Visit site <ExternalLink size={12} />
+                      </a>
+                    </span>
+                  </>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* FULL-SCREEN LIGHTBOX FOR GAMEPLAY & PIECES */}
+      {lightboxOpen && gameplaySrc && (
+        <div
+          className="modal-backdrop lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div className="lightbox-card" onClick={(e) => e.stopPropagation()}>
+            <div className="lightbox-bar">
+              <span className="font-display" style={{ fontSize: 19, fontWeight: 700, color: '#f6ecd9' }}>
+                {game.title} — Gameplay &amp; Pieces
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setLightboxOpen(false)}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <img
+              src={gameplaySrc}
+              alt={`${game.title} gameplay and pieces full view`}
+              className="lightbox-img"
+            />
+          </div>
         </div>
       )}
 

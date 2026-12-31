@@ -2737,3 +2737,96 @@ body {
   width: 100%;
   height: 100%;
 }
+
+
+/* ==========================================================================
+   Gameplay & Pieces Showcase + Zoom Lightbox
+   ========================================================================== */
+
+.gameplay-showcase {
+  border: 1.5px solid color-mix(in srgb, var(--frame-border, var(--border-strong)) 65%, transparent);
+}
+
+.gameplay-photo-frame {
+  position: relative;
+  width: 100%;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid color-mix(in srgb, var(--frame-border, var(--border-strong)) 50%, transparent);
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 8%, var(--bg-inset));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme='dark'] .gameplay-photo-frame {
+  background: color-mix(in srgb, var(--frame-border, #9e7540) 10%, #140e0a);
+}
+
+.gameplay-photo-frame:hover {
+  border-color: var(--frame-accent, var(--gold-brass));
+  box-shadow: 0 0 0 2px var(--frame-glow, var(--gold-glow));
+}
+
+.gameplay-photo-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(14, 8, 3, 0.28);
+}
+
+.gameplay-zoom-pill {
+  position: absolute;
+  bottom: 22px;
+  right: 22px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(24, 16, 10, 0.84);
+  color: #f6ecd9;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 232, 182, 0.3);
+  backdrop-filter: blur(4px);
+}
+
+.lightbox-backdrop {
+  background: rgba(12, 8, 4, 0.86);
+  padding: 24px;
+}
+
+.lightbox-card {
+  max-width: 1120px;
+  max-height: 92vh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.lightbox-bar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+}

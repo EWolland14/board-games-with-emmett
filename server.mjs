@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
 const COVERS_DIR = path.join(DIST_DIR, 'covers');
-const MANIFEST_PATH = path.join(COVERS_DIR, 'manifest.json');
+const GAMEPLAY_DIR = path.join(DIST_DIR, 'gameplay');
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = '0.0.0.0';
 
@@ -41,17 +41,17 @@ function sanitizeGameId(raw) {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-async function rebuildManifestFromDisk() {
-  await fs.mkdir(COVERS_DIR, { recursive: true });
-  const files = await fs.readdir(COVERS_DIR);
+async function rebuildManifestFromDisk(dir, urlPrefix) {
+  await fs.mkdir(dir, { recursive: true });
+  const files = await fs.readdir(dir);
   const manifest = {};
   for (const file of files) {
     const m = /^([a-zA-Z0-9_-]+)\.(webp|jpg|jpeg|png|gif|avif)$/i.exec(file);
     if (!m) continue;
-    const stat = await fs.stat(path.join(COVERS_DIR, file));
-    manifest[m[1]] = `/covers/${file}?v=${Math.trunc(stat.mtimeMs)}`;
+    const stat = await fs.stat(path.join(dir, file));
+    manifest[m[1]] = `${urlPrefix}/${file}?v=${Math.trunc(stat.mtimeMs)}`;
   }
-  await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+  await fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   return manifest;
 }
 
@@ -73,12 +73,12 @@ function readRequestBody(req, maxBytes = 15 * 1024 * 1024) {
   });
 }
 
-async function handleCoversApi(req, res, parsedUrl) {
+async function handleImageStoreApi(req, res, parsedUrl, routePrefix, dir, urlPrefix) {
   try {
-    const slug = sanitizeGameId(parsedUrl.pathname.replace(/^\/api\/covers\/?/, ''));
+    const slug = sanitizeGameId(parsedUrl.pathname.replace(new RegExp(`^${routePrefix}/?`), ''));
 
     if (req.method === 'GET' && !slug) {
-      const manifest = await rebuildManifestFromDisk();
+      const manifest = await rebuildManifestFromDisk(dir, urlPrefix);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify(manifest));
       return;
@@ -98,15 +98,15 @@ async function handleCoversApi(req, res, parsedUrl) {
 
       const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
       const filename = `${slug}.${ext}`;
-      await fs.mkdir(COVERS_DIR, { recursive: true });
+      await fs.mkdir(dir, { recursive: true });
       for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
         if (oldExt !== ext) {
-          await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+          await fs.unlink(path.join(dir, `${slug}.${oldExt}`)).catch(() => {});
         }
       }
-      await fs.writeFile(path.join(COVERS_DIR, filename), Buffer.from(match[2], 'base64'));
+      await fs.writeFile(path.join(dir, filename), Buffer.from(match[2], 'base64'));
 
-      const manifest = await rebuildManifestFromDisk();
+      const manifest = await rebuildManifestFromDisk(dir, urlPrefix);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, gameId: slug, url: manifest[slug] }));
       return;
@@ -114,9 +114,9 @@ async function handleCoversApi(req, res, parsedUrl) {
 
     if (req.method === 'DELETE' && slug) {
       for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
-        await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+        await fs.unlink(path.join(dir, `${slug}.${oldExt}`)).catch(() => {});
       }
-      await rebuildManifestFromDisk();
+      await rebuildManifestFromDisk(dir, urlPrefix);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
       return;
@@ -126,7 +126,7 @@ async function handleCoversApi(req, res, parsedUrl) {
     res.end(JSON.stringify({ error: 'Not found' }));
   } catch (err) {
     res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Cover error' }));
+    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Image error' }));
   }
 }
 
@@ -236,7 +236,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (parsedUrl.pathname === '/api/covers' || parsedUrl.pathname.startsWith('/api/covers/')) {
-    await handleCoversApi(req, res, parsedUrl);
+    await handleImageStoreApi(req, res, parsedUrl, '/api/covers', COVERS_DIR, '/covers');
+    return;
+  }
+
+  if (parsedUrl.pathname === '/api/gameplay' || parsedUrl.pathname.startsWith('/api/gameplay/')) {
+    await handleImageStoreApi(req, res, parsedUrl, '/api/gameplay', GAMEPLAY_DIR, '/gameplay');
     return;
   }
 

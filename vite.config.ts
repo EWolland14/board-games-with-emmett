@@ -4,23 +4,30 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const COVERS_DIR = path.resolve(process.cwd(), 'public/covers');
-const MANIFEST_PATH = path.join(COVERS_DIR, 'manifest.json');
+const GAMEPLAY_DIR = path.resolve(process.cwd(), 'public/gameplay');
 
 function sanitizeGameId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-async function rebuildManifestFromDisk(): Promise<Record<string, string>> {
-  await fs.mkdir(COVERS_DIR, { recursive: true });
-  const files = await fs.readdir(COVERS_DIR);
+async function rebuildManifestFromDisk(
+  dir: string,
+  urlPrefix: string
+): Promise<Record<string, string>> {
+  await fs.mkdir(dir, { recursive: true });
+  const files = await fs.readdir(dir);
   const manifest: Record<string, string> = {};
   for (const file of files) {
     const m = /^([a-zA-Z0-9_-]+)\.(webp|jpg|jpeg|png|gif|avif)$/i.exec(file);
     if (!m) continue;
-    const stat = await fs.stat(path.join(COVERS_DIR, file));
-    manifest[m[1]] = `/covers/${file}?v=${Math.trunc(stat.mtimeMs)}`;
+    const stat = await fs.stat(path.join(dir, file));
+    manifest[m[1]] = `${urlPrefix}/${file}?v=${Math.trunc(stat.mtimeMs)}`;
   }
-  await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+  await fs.writeFile(
+    path.join(dir, 'manifest.json'),
+    JSON.stringify(manifest, null, 2),
+    'utf8'
+  );
   return manifest;
 }
 
@@ -52,75 +59,79 @@ function localShelfApi(): Plugin {
   const attachApi = (middlewares: {
     use: (path: string, handler: (req: any, res: any, next: () => void) => Promise<void>) => void;
   }) => {
-    // Persistent cover storage API
-    middlewares.use('/api/covers', async (req, res, next) => {
-      try {
-        const reqUrl = new URL(req.url ?? '/', 'http://localhost');
-        const slug = sanitizeGameId(reqUrl.pathname.replace(/^\/+/, ''));
+    const registerImageApi = (route: string, dir: string, urlPrefix: string) => {
+      middlewares.use(route, async (req, res, next) => {
+        try {
+          const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+          const slug = sanitizeGameId(reqUrl.pathname.replace(/^\/+/, ''));
 
-        if (req.method === 'GET' && !slug) {
-          const manifest = await rebuildManifestFromDisk();
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Cache-Control', 'no-cache');
-          res.end(JSON.stringify(manifest));
-          return;
-        }
-
-        if (req.method === 'POST' && slug) {
-          const rawBody = await readRequestBody(req);
-          const body = JSON.parse(rawBody) as { dataUrl?: string };
-          const dataUrl = body?.dataUrl || '';
-          const match = /^data:image\/(webp|jpeg|jpg|png|gif|avif);base64,(.+)$/i.exec(dataUrl);
-          if (!match) {
-            res.statusCode = 400;
+          if (req.method === 'GET' && !slug) {
+            const manifest = await rebuildManifestFromDisk(dir, urlPrefix);
+            res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ error: 'Invalid base64 image dataUrl.' }));
+            res.setHeader('Cache-Control', 'no-cache');
+            res.end(JSON.stringify(manifest));
             return;
           }
 
-          const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-          const buf = Buffer.from(match[2], 'base64');
-          const filename = `${slug}.${ext}`;
-
-          await fs.mkdir(COVERS_DIR, { recursive: true });
-          for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
-            if (oldExt !== ext) {
-              await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+          if (req.method === 'POST' && slug) {
+            const rawBody = await readRequestBody(req);
+            const body = JSON.parse(rawBody) as { dataUrl?: string };
+            const dataUrl = body?.dataUrl || '';
+            const match = /^data:image\/(webp|jpeg|jpg|png|gif|avif);base64,(.+)$/i.exec(dataUrl);
+            if (!match) {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Invalid base64 image dataUrl.' }));
+              return;
             }
+
+            const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+            const buf = Buffer.from(match[2], 'base64');
+            const filename = `${slug}.${ext}`;
+
+            await fs.mkdir(dir, { recursive: true });
+            for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
+              if (oldExt !== ext) {
+                await fs.unlink(path.join(dir, `${slug}.${oldExt}`)).catch(() => {});
+              }
+            }
+            await fs.writeFile(path.join(dir, filename), buf);
+
+            const manifest = await rebuildManifestFromDisk(dir, urlPrefix);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, gameId: slug, url: manifest[slug] }));
+            return;
           }
-          await fs.writeFile(path.join(COVERS_DIR, filename), buf);
 
-          const manifest = await rebuildManifestFromDisk();
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: true, gameId: slug, url: manifest[slug] }));
-          return;
-        }
+          if (req.method === 'DELETE' && slug) {
+            for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
+              await fs.unlink(path.join(dir, `${slug}.${oldExt}`)).catch(() => {});
+            }
+            await rebuildManifestFromDisk(dir, urlPrefix);
 
-        if (req.method === 'DELETE' && slug) {
-          for (const oldExt of ['webp', 'jpg', 'png', 'gif', 'avif']) {
-            await fs.unlink(path.join(COVERS_DIR, `${slug}.${oldExt}`)).catch(() => {});
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true }));
+            return;
           }
-          await rebuildManifestFromDisk();
 
-          res.statusCode = 200;
+          next();
+        } catch (err) {
+          res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: true }));
-          return;
+          res.end(
+            JSON.stringify({
+              error: err instanceof Error ? err.message : 'Image save failed',
+            })
+          );
         }
+      });
+    };
 
-        next();
-      } catch (err) {
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(
-          JSON.stringify({
-            error: err instanceof Error ? err.message : 'Cover save failed',
-          })
-        );
-      }
-    });
+    registerImageApi('/api/covers', COVERS_DIR, '/covers');
+    registerImageApi('/api/gameplay', GAMEPLAY_DIR, '/gameplay');
 
     // CORS proxy for BGG & remote cover URLs
     middlewares.use('/api/proxy', async (req, res) => {
@@ -179,8 +190,8 @@ export default defineConfig({
     port: 5173,
     open: false,
     watch: {
-      // Saving uploaded covers to public/covers/ should not trigger full-page reloads
-      ignored: ['**/public/covers/**'],
+      // Saving uploaded images to public/ should not trigger full-page reloads
+      ignored: ['**/public/covers/**', '**/public/gameplay/**'],
     },
   },
 });

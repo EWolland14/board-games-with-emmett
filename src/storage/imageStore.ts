@@ -8,9 +8,10 @@
  */
 
 const DB_NAME = 'emmetts_shelf_images_v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const COVERS_STORE = 'covers';
 const PHOTOS_STORE = 'play_photos';
+const GAMEPLAY_STORE = 'gameplay_photos';
 
 export interface StoredCoverRecord {
   gameId: string;
@@ -45,6 +46,9 @@ function openImageDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(PHOTOS_STORE)) {
         db.createObjectStore(PHOTOS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(GAMEPLAY_STORE)) {
+        db.createObjectStore(GAMEPLAY_STORE, { keyPath: 'gameId' });
       }
     };
     req.onblocked = () => {
@@ -339,4 +343,90 @@ export async function clearAllCoverRecords(): Promise<void> {
   } catch {
     // Non-fatal
   }
+}
+
+
+/** Fetches the preloaded / custom gameplay & pieces photos manifest (`/api/gameplay` or `/gameplay/manifest.json`). */
+export async function fetchServerGameplayManifest(): Promise<Record<string, string>> {
+  for (const endpoint of ['/api/gameplay', '/gameplay/manifest.json']) {
+    try {
+      const resp = await fetch(endpoint, { cache: 'no-cache' });
+      if (resp.ok) {
+        const data = (await resp.json()) as Record<string, string>;
+        if (data && typeof data === 'object') return data;
+      }
+    } catch {
+      // Try next fallback
+    }
+  }
+  return {};
+}
+
+export async function getAllGameplayPhotos(): Promise<Record<string, string>> {
+  const [serverManifest, idbRecords] = await Promise.all([
+    fetchServerGameplayManifest(),
+    (async (): Promise<{ gameId: string; dataUrl: string }[]> => {
+      try {
+        const db = await openImageDb();
+        const records = await new Promise<{ gameId: string; dataUrl: string }[]>(
+          (resolve, reject) => {
+            const tx = db.transaction(GAMEPLAY_STORE, 'readonly');
+            const req = tx.objectStore(GAMEPLAY_STORE).getAll();
+            req.onsuccess = () => resolve(req.result as { gameId: string; dataUrl: string }[]);
+            req.onerror = () => reject(req.error);
+          }
+        );
+        db.close();
+        return records;
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  const merged: Record<string, string> = { ...serverManifest };
+  for (const rec of idbRecords) {
+    merged[rec.gameId] = rec.dataUrl;
+  }
+  return merged;
+}
+
+export async function saveGameplayBlob(
+  gameId: string,
+  blob: Blob
+): Promise<{ dataUrl: string; serverUrl: string | null }> {
+  const dataUrl = await resizeImageToDataUrl(blob, 1600, 0.88);
+  let serverUrl: string | null = null;
+  try {
+    const resp = await fetch(`/api/gameplay/${encodeURIComponent(gameId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { url?: string };
+      serverUrl = json.url ?? null;
+    }
+  } catch {
+    // Best-effort disk sync
+  }
+
+  try {
+    const db = await openImageDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(GAMEPLAY_STORE, 'readwrite');
+      tx.objectStore(GAMEPLAY_STORE).put({
+        gameId,
+        dataUrl,
+        updatedAt: new Date().toISOString(),
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    if (!serverUrl) throw err;
+  }
+
+  return { dataUrl, serverUrl };
 }
