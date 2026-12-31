@@ -269,18 +269,17 @@ export function GameCard({
             <span
               className="spec-item"
               style={{
-                marginLeft: 'auto',
+                flexBasis: '100%',
                 fontFamily: 'var(--font-sans)',
                 fontSize: 11.5,
                 color: 'var(--text-muted)',
-                maxWidth: 110,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
               }}
               title={game.location}
             >
-              <MapPin size={11} />
+              <MapPin size={11} style={{ flexShrink: 0 }} />
               {game.location}
             </span>
           )}

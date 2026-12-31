@@ -84,13 +84,13 @@ export function CoverArt({
       aria-label={`${game.title} placeholder cover`}
     >
       <div className="cover-placeholder-content">
-        <div className="cover-placeholder-sub">
-          {compact ? '' : game.publisher || 'Board Game'}
-        </div>
+        <div />
         <div className="cover-placeholder-title">{game.title}</div>
         {!compact && (
           <div className="cover-placeholder-sub">
-            {[game.designers[0], game.yearPublished].filter(Boolean).join(' · ')}
+            {[game.publisher || game.designers[0], game.yearPublished]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
         )}
       </div>

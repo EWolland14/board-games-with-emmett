@@ -529,68 +529,142 @@ export function StatsDashboardView({
             <Dices size={17} color="var(--accent-amber)" />
             Rating vs. Play Count (Find Neglected Favorites)
           </h2>
-          <svg viewBox="0 0 440 220" className="chart-svg" role="img" aria-label="Rating versus play count scatter plot">
-            {/* Highlight "High rating, low plays" hidden gem zone */}
-            <rect
-              x={44}
-              y={14}
-              width={110}
-              height={76}
-              rx={8}
-              fill="var(--accent-amber-soft)"
-            />
-            <text x={52} y={30} fontSize="10" fontWeight="600" fill="var(--accent-amber)">
-              Play me soon!
-            </text>
-            {/* Axes */}
-            <line x1={44} y1={182} x2={420} y2={182} stroke="var(--border-strong)" />
-            <line x1={44} y1={14} x2={44} y2={182} stroke="var(--border-strong)" />
-            <text x={230} y={208} textAnchor="middle" fontSize="11" fill="var(--text-muted)">
-              Play Count →
-            </text>
-            <text
-              x={14}
-              y={100}
-              textAnchor="middle"
-              fontSize="11"
-              fill="var(--text-muted)"
-              transform="rotate(-90 14 100)"
-            >
-              My Rating (1–10)
-            </text>
+          {(() => {
+            const minRatingAxis = Math.max(
+              1,
+              Math.floor(Math.min(7, ...scatterPoints.map((p) => p.rating)) - 1)
+            );
+            const ratingSpan = Math.max(1, 10 - minRatingAxis);
+            const bucketSeen = new Map<string, number>();
 
-            {scatterPoints.map((pt) => {
-              const cx = 56 + (pt.plays / maxScatterPlays) * 345;
-              const cy = 176 - ((pt.rating - 1) / 9) * 152;
-              return (
-                <g
-                  key={pt.game.id}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => onSelectGame(pt.game.id)}
+            return (
+              <svg
+                viewBox="0 0 460 230"
+                className="chart-svg"
+                role="img"
+                aria-label="Rating versus play count scatter plot"
+              >
+                {/* Highlight "High rating, low plays" hidden gem zone */}
+                <rect
+                  x={50}
+                  y={16}
+                  width={132}
+                  height={98}
+                  rx={8}
+                  fill="var(--accent-amber-soft)"
+                />
+                <text
+                  x={58}
+                  y={106}
+                  fontSize="10"
+                  fontWeight="600"
+                  fill="var(--accent-amber)"
                 >
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={7}
-                    fill={pt.plays <= 1 && pt.rating >= 8.5 ? 'var(--accent-amber)' : 'var(--accent-primary)'}
-                    opacity={0.88}
-                  />
-                  <title>
-                    {`${pt.game.title}: Rated ${pt.rating}/10, ${pt.plays} plays`}
-                  </title>
-                  <text
-                    x={cx}
-                    y={cy - 10}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fill="var(--text-secondary)"
-                  >
-                    {pt.game.title.slice(0, 12)}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+                  Neglected Favorites
+                </text>
+
+                {/* Axes */}
+                <line x1={50} y1={188} x2={440} y2={188} stroke="var(--border-strong)" />
+                <line x1={50} y1={16} x2={50} y2={188} stroke="var(--border-strong)" />
+
+                {/* Y-axis ticks */}
+                {[minRatingAxis, Math.round((minRatingAxis + 10) / 2), 10].map((tick) => {
+                  const y = 178 - ((tick - minRatingAxis) / ratingSpan) * 150;
+                  return (
+                    <text
+                      key={tick}
+                      x={43}
+                      y={y + 3}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="var(--text-muted)"
+                    >
+                      {tick}
+                    </text>
+                  );
+                })}
+
+                {/* X-axis ticks */}
+                {[0, Math.ceil(maxScatterPlays / 2), maxScatterPlays].map((tick) => {
+                  const x = 68 + (tick / maxScatterPlays) * 340;
+                  return (
+                    <text
+                      key={tick}
+                      x={x}
+                      y={202}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fill="var(--text-muted)"
+                    >
+                      {tick}
+                    </text>
+                  );
+                })}
+
+                <text x={245} y={220} textAnchor="middle" fontSize="11" fill="var(--text-muted)">
+                  Play Count →
+                </text>
+                <text
+                  x={14}
+                  y={102}
+                  textAnchor="middle"
+                  fontSize="11"
+                  fill="var(--text-muted)"
+                  transform="rotate(-90 14 102)"
+                >
+                  My Rating
+                </text>
+
+                {scatterPoints.map((pt) => {
+                  const key = `${pt.plays}_${pt.rating.toFixed(1)}`;
+                  const slot = bucketSeen.get(key) ?? 0;
+                  bucketSeen.set(key, slot + 1);
+
+                  const jitterX = slot === 0 ? 0 : slot % 2 === 1 ? -10 : 10;
+                  const labelDy = slot === 0 ? -11 : slot % 2 === 1 ? 18 : -22;
+
+                  const cx = 68 + (pt.plays / maxScatterPlays) * 340 + jitterX;
+                  const cy = 178 - ((pt.rating - minRatingAxis) / ratingSpan) * 150;
+                  const shortName =
+                    pt.game.title.length > 13
+                      ? `${pt.game.title.slice(0, 12)}…`
+                      : pt.game.title;
+
+                  return (
+                    <g
+                      key={pt.game.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => onSelectGame(pt.game.id)}
+                    >
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={6.5}
+                        fill={
+                          pt.plays <= 1 && pt.rating >= 8.5
+                            ? 'var(--accent-amber)'
+                            : 'var(--accent-primary)'
+                        }
+                        stroke="var(--bg-surface)"
+                        strokeWidth={1.5}
+                      />
+                      <title>{`${pt.game.title}: Rated ${pt.rating}/10, ${pt.plays} plays`}</title>
+                      <text
+                        x={cx}
+                        y={cy + labelDy}
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="500"
+                        fill="var(--text-secondary)"
+                      >
+                        {shortName}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            );
+          })()}
         </section>
       </div>
 

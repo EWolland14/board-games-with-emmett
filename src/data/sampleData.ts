@@ -87,12 +87,6 @@ export const SAMPLE_GAMES: Game[] = [
         title: 'Watch It Played — How to Play Wingspan',
         label: 'Tutorial',
       },
-      {
-        id: 'res-wingspan-3',
-        url: 'https://www.youtube.com/watch?v=q5M6Y6f0E8c',
-        title: 'Wingspan 3-Player Full Table Playthrough',
-        label: 'Gameplay',
-      },
     ],
     teachInFiveMinutes:
       'Over 4 rounds you spend action cubes to either play a bird (pay food + eggs) or activate an entire habitat row right-to-left: Forest gains food, Grassland lays eggs, Wetland draws cards. Most points from birds, bonus cards, round goals, eggs, and tucked cards wins.',
