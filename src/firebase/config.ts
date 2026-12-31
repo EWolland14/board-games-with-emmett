@@ -1,32 +1,74 @@
 /**
  * Firebase & Named Firestore (`emmettboardgames-db`) Client Setup
  * ---------------------------------------------------------------
- * All Firebase web keys are loaded from `.env.local` (never committed).
- * Only public browser Firebase keys (`VITE_FIREBASE_*`) are ever read here;
- * admin/service-account credentials never touch client code.
+ * Reads public Firebase Web SDK config from EITHER:
+ *   1. Vite build-time `.env.local` (`import.meta.env.VITE_FIREBASE_*`)
+ *   2. Runtime Cloud Run env vars injected into `window.__SHELF_CONFIG__` by `server.mjs`
  *
- * When `.env.local` is not configured, the app runs seamlessly in Local Mode
- * (localStorage + IndexedDB + interactive Owner/Member/Visitor preview).
+ * Only public browser Firebase keys ever touch client code; security is enforced
+ * server-side by `firestore.rules` on the named database `emmettboardgames-db`.
  */
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
-export const FIRESTORE_DATABASE_ID =
-  import.meta.env.VITE_FIRESTORE_DATABASE_ID || 'emmettboardgames-db';
+export interface RuntimeShelfConfig {
+  firebaseApiKey?: string;
+  firebaseAuthDomain?: string;
+  firebaseProjectId?: string;
+  firebaseStorageBucket?: string;
+  firebaseMessagingSenderId?: string;
+  firebaseAppId?: string;
+  firestoreDatabaseId?: string;
+  ownerEmail?: string;
+}
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-};
+declare global {
+  interface Window {
+    __SHELF_CONFIG__?: RuntimeShelfConfig;
+  }
+}
+
+function runtimeCfg(): RuntimeShelfConfig {
+  if (typeof window !== 'undefined' && window.__SHELF_CONFIG__) {
+    return window.__SHELF_CONFIG__;
+  }
+  return {};
+}
+
+export const FIRESTORE_DATABASE_ID =
+  runtimeCfg().firestoreDatabaseId ||
+  import.meta.env.VITE_FIRESTORE_DATABASE_ID ||
+  'emmettboardgames-db';
+
+export const OWNER_EMAIL = (
+  runtimeCfg().ownerEmail ||
+  import.meta.env.VITE_OWNER_EMAIL ||
+  'emmettwolland@gmail.com'
+).toLowerCase();
+
+function getFirebaseWebConfig() {
+  const rt = runtimeCfg();
+  return {
+    apiKey: rt.firebaseApiKey || import.meta.env.VITE_FIREBASE_API_KEY || '',
+    authDomain: rt.firebaseAuthDomain || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+    projectId: rt.firebaseProjectId || import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+    storageBucket: rt.firebaseStorageBucket || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId:
+      rt.firebaseMessagingSenderId || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: rt.firebaseAppId || import.meta.env.VITE_FIREBASE_APP_ID || '',
+  };
+}
 
 export function isFirebaseConfigured(): boolean {
-  return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
+  const cfg = getFirebaseWebConfig();
+  return Boolean(cfg.apiKey && cfg.projectId && cfg.appId);
 }
 
 let cachedApp: FirebaseApp | null = null;
@@ -42,8 +84,10 @@ export function getFirebaseServices(): {
   if (!isFirebaseConfigured()) return null;
 
   if (!cachedApp) {
-    cachedApp = getApps()[0] ?? initializeApp(firebaseConfig);
+    cachedApp = getApps()[0] ?? initializeApp(getFirebaseWebConfig());
     cachedAuth = getAuth(cachedApp);
+    // Persist sessions in localStorage so returning accounts auto-login cleanly
+    setPersistence(cachedAuth, browserLocalPersistence).catch(() => {});
     // Explicitly target the named Firestore database `emmettboardgames-db`
     cachedDb = getFirestore(cachedApp, FIRESTORE_DATABASE_ID);
   }

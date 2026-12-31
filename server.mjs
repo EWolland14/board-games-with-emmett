@@ -190,6 +190,36 @@ async function handleProxy(req, res, parsedUrl) {
   }
 }
 
+function buildClientConfigScript() {
+  const cfg = {
+    firebaseApiKey: process.env.VITE_FIREBASE_API_KEY || '',
+    firebaseAuthDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+    firebaseProjectId: process.env.VITE_FIREBASE_PROJECT_ID || '',
+    firebaseStorageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+    firebaseMessagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+    firebaseAppId: process.env.VITE_FIREBASE_APP_ID || '',
+    firestoreDatabaseId: process.env.VITE_FIRESTORE_DATABASE_ID || 'emmettboardgames-db',
+    ownerEmail: process.env.VITE_OWNER_EMAIL || 'emmettwolland@gmail.com',
+  };
+  const safeJson = JSON.stringify(cfg).replace(/</g, '\\u003c');
+  return `<script>window.__SHELF_CONFIG__=${safeJson};</script>`;
+}
+
+async function serveIndexHtml(res) {
+  try {
+    const rawHtml = await fs.readFile(path.join(DIST_DIR, 'index.html'), 'utf8');
+    const injected = rawHtml.replace('</head>', `  ${buildClientConfigScript()}\n  </head>`);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(injected);
+  } catch {
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('Build output missing. Run `npm run build` first.');
+  }
+}
+
 async function serveStatic(res, reqPath) {
   const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
   let filePath = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
@@ -205,6 +235,10 @@ async function serveStatic(res, reqPath) {
     if (stat.isDirectory()) {
       filePath = path.join(filePath, 'index.html');
     }
+    if (path.basename(filePath) === 'index.html') {
+      await serveIndexHtml(res);
+      return;
+    }
     const content = await fs.readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
@@ -213,17 +247,7 @@ async function serveStatic(res, reqPath) {
     res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': cacheControl });
     res.end(content);
   } catch {
-    try {
-      const indexHtml = await fs.readFile(path.join(DIST_DIR, 'index.html'));
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-      });
-      res.end(indexHtml);
-    } catch {
-      res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('Build output missing. Run `npm run build` first.');
-    }
+    await serveIndexHtml(res);
   }
 }
 

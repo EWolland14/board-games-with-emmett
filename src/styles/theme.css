@@ -3257,3 +3257,44 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Google Sign-In Button & Auth Divider */
+.google-signin-btn {
+  width: 100%;
+  padding: 10px 16px;
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  font-size: 14px;
+  font-weight: 600;
+  gap: 10px;
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background: #f7f7f7;
+  border-color: var(--accent-primary);
+}
+
+[data-theme='dark'] .google-signin-btn {
+  background: #f8f5ef;
+  color: #1e1812;
+  border-color: rgba(224, 178, 95, 0.35);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}

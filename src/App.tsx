@@ -24,7 +24,12 @@ import type {
   ReportStatus,
   ShelfDatabase,
 } from './types/models';
-import { loadDatabase, saveDatabase } from './storage/localStore';
+import { loadDatabase, saveAuthSession, saveDatabase } from './storage/localStore';
+import {
+  firebaseUserToProfile,
+  signOutFirebase,
+  subscribeToFirebaseAuth,
+} from './firebase/authService';
 import {
   clearAllCoverRecords,
   deleteCoverRecord,
@@ -65,7 +70,15 @@ export function App() {
   // Modals
   const [formOpen, setFormOpen] = useState(false);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState<boolean>(() => {
+    if (db.activeUserId) return false;
+    try {
+      return !sessionStorage.getItem('emmett_shelf_welcome_dismissed');
+    } catch {
+      return true;
+    }
+  });
+  const [isWelcomeAuthPrompt, setIsWelcomeAuthPrompt] = useState<boolean>(() => !db.activeUserId);
 
   // Confirmations
   const [pendingDeleteGame, setPendingDeleteGame] = useState<Game | null>(null);
@@ -95,6 +108,25 @@ export function App() {
     getAllCoverThumbnails().then(setThumbs);
     getAllGameplayPhotos().then(setGameplayPhotos);
     getAllPlayPhotos().then(setPlayPhotos);
+  }, []);
+
+  // Auto-login returning Firebase / Google Sign-In sessions automatically
+  useEffect(() => {
+    const unsub = subscribeToFirebaseAuth((fbUser) => {
+      if (!fbUser) return;
+      setDb((prev) => {
+        const profile = firebaseUserToProfile(fbUser, prev.users);
+        const exists = prev.users.some((u) => u.id === profile.id);
+        const nextUsers = exists
+          ? prev.users.map((u) => (u.id === profile.id ? profile : u))
+          : [...prev.users, profile];
+        saveAuthSession(profile.id);
+        return { ...prev, users: nextUsers, activeUserId: profile.id };
+      });
+      setAuthOpen(false);
+      setIsWelcomeAuthPrompt(false);
+    });
+    return unsub;
   }, []);
 
   useEffect(() => {
@@ -587,6 +619,8 @@ export function App() {
     if (!currentUser || currentUser.role === 'owner') return;
     const uid = currentUser.id;
     setPendingDeleteAccount(false);
+    signOutFirebase();
+    saveAuthSession(null);
     setDb((prev) => ({
       ...prev,
       activeUserId: null,
@@ -703,10 +737,26 @@ export function App() {
             <button
               type="button"
               className="btn btn-secondary btn-sm topbar-user-btn"
-              onClick={() => setAuthOpen(true)}
+              onClick={() => {
+                setIsWelcomeAuthPrompt(false);
+                setAuthOpen(true);
+              }}
               title="Account & Sign In"
             >
-              {currentUser ? `@${currentUser.username}` : 'Sign In'}
+              {currentUser?.avatarUrl && (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt=""
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+              <span>{currentUser ? `@${currentUser.username}` : 'Sign In'}</span>
             </button>
 
             <button
@@ -991,20 +1041,40 @@ export function App() {
 
       <AuthModal
         open={authOpen}
+        isWelcomePrompt={isWelcomeAuthPrompt && !currentUser}
         users={db.users}
         activeUserId={db.activeUserId}
         onSelectLocalUser={(uid) => {
+          if (!uid) {
+            signOutFirebase();
+          }
+          saveAuthSession(uid);
           setDb((prev) => ({ ...prev, activeUserId: uid }));
+          setIsWelcomeAuthPrompt(false);
           const found = db.users.find((u) => u.id === uid);
-          showToast(found ? `Signed in as @${found.username}` : 'Browsing as Visitor');
+          showToast(found ? `Signed in as @${found.username}` : 'Signed out');
         }}
         onRegisterLocalUser={(profile) => {
+          saveAuthSession(profile.id);
           setDb((prev) => ({
             ...prev,
             users: [...prev.users, profile],
             activeUserId: profile.id,
           }));
-          showToast(`Created @${profile.username}`);
+          setIsWelcomeAuthPrompt(false);
+          showToast(`Welcome, @${profile.username}!`);
+        }}
+        onGoogleAuthSuccess={(profile) => {
+          saveAuthSession(profile.id);
+          setDb((prev) => {
+            const exists = prev.users.some((u) => u.id === profile.id);
+            const nextUsers = exists
+              ? prev.users.map((u) => (u.id === profile.id ? profile : u))
+              : [...prev.users, profile];
+            return { ...prev, users: nextUsers, activeUserId: profile.id };
+          });
+          setIsWelcomeAuthPrompt(false);
+          showToast(`Signed in with Google as @${profile.username}`);
         }}
         onVerifyActiveEmail={() => {
           if (!currentUser) return;
@@ -1016,7 +1086,19 @@ export function App() {
           }));
           showToast(`Verified @${currentUser.username}`);
         }}
-        onClose={() => setAuthOpen(false)}
+        onDismissWelcome={() => {
+          try {
+            sessionStorage.setItem('emmett_shelf_welcome_dismissed', '1');
+          } catch {
+            // Ignore
+          }
+          setIsWelcomeAuthPrompt(false);
+          setAuthOpen(false);
+        }}
+        onClose={() => {
+          setIsWelcomeAuthPrompt(false);
+          setAuthOpen(false);
+        }}
       />
 
       <ConfirmDialog
