@@ -9,9 +9,6 @@ import type {
 
 export const DEFAULT_PLAYERS: Player[] = [
   { id: 'player-emmett', name: 'Emmett', color: '#2D5A43', isSelf: true, notes: 'Shelf owner' },
-  { id: 'player-maya', name: 'Maya', color: '#B85D3B' },
-  { id: 'player-liam', name: 'Liam', color: '#3E5C76' },
-  { id: 'player-chloe', name: 'Chloe', color: '#8C5E8A' },
 ];
 
 const NOW = '2026-12-31T13:45:00.000Z';
@@ -804,82 +801,10 @@ export const EMMETT_GAMES: Game[] = [
   },
 ];
 
-/** Optional starter plays showcasing a couple sessions from Emmett's real shelf. */
-export const SAMPLE_PLAYS: PlaySession[] = [
-  {
-    id: 'play-1',
-    gameId: 'game-sky-team',
-    date: '2026-12-26',
-    isPlanned: false,
-    location: 'Dining Table',
-    durationMinutes: 20,
-    players: [
-      { playerId: 'player-emmett', score: null, placement: null, isWinner: true },
-      { playerId: 'player-maya', score: null, placement: null, isWinner: true },
-    ],
-    isCooperativePlay: true,
-    coopWon: true,
-    taughtByPlayerId: 'player-emmett',
-    isFirstPlay: false,
-    isExpansionSetup: false,
-    expansionIds: [],
-    houseRules: 'Montreal Airport',
-    moodNotes: 'Smooth touchdown with zero traffic left!',
-    photoIds: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  },
-  {
-    id: 'play-2',
-    gameId: 'game-dune-uprising',
-    date: '2026-12-19',
-    isPlanned: false,
-    location: 'Dining Table',
-    durationMinutes: 125,
-    players: [
-      { playerId: 'player-emmett', score: 11, placement: 1, isWinner: true },
-      { playerId: 'player-liam', score: 10, placement: 2, isWinner: false },
-      { playerId: 'player-maya', score: 9, placement: 3, isWinner: false },
-      { playerId: 'player-chloe', score: 8, placement: 4, isWinner: false },
-    ],
-    isCooperativePlay: false,
-    coopWon: null,
-    taughtByPlayerId: 'player-emmett',
-    isFirstPlay: false,
-    isExpansionSetup: false,
-    expansionIds: [],
-    houseRules: '',
-    moodNotes: 'Double sandworm swing in round 8 sealed the win.',
-    photoIds: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  },
-  {
-    id: 'play-3',
-    gameId: 'game-azul',
-    date: '2026-11-22',
-    isPlanned: false,
-    location: 'Living Room',
-    durationMinutes: 35,
-    players: [
-      { playerId: 'player-emmett', score: 68, placement: 2, isWinner: false },
-      { playerId: 'player-chloe', score: 74, placement: 1, isWinner: true },
-      { playerId: 'player-maya', score: 62, placement: 3, isWinner: false },
-    ],
-    isCooperativePlay: false,
-    coopWon: null,
-    taughtByPlayerId: null,
-    isFirstPlay: false,
-    isExpansionSetup: false,
-    expansionIds: [],
-    houseRules: '',
-    moodNotes: 'Chloe completed two full columns for the comeback.',
-    photoIds: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  },
-];
+/** Starts empty — track plays whenever you want. */
+export const SAMPLE_PLAYS: PlaySession[] = [];
 
+/** Only the shelf owner exists by default; everyone else creates their own account. */
 export const SAMPLE_USERS: UserProfile[] = [
   {
     id: 'user-emmett',
@@ -898,40 +823,6 @@ export const SAMPLE_USERS: UserProfile[] = [
     createdAt: NOW,
     updatedAt: NOW,
   },
-  {
-    id: 'user-maya',
-    username: 'maya',
-    displayName: 'Maya',
-    avatarUrl: null,
-    avatarColor: '#B85D3B',
-    bio: 'Always down for Everdell, Azul, or a quick Sky Team landing.',
-    favoriteGameIds: ['game-everdell', 'game-sky-team'],
-    location: '',
-    isPrivate: false,
-    role: 'member',
-    emailVerified: true,
-    acceptedGuidelinesAt: NOW,
-    banned: false,
-    createdAt: NOW,
-    updatedAt: NOW,
-  },
-  {
-    id: 'user-liam',
-    username: 'liam',
-    displayName: 'Liam',
-    avatarUrl: null,
-    avatarColor: '#3E5C76',
-    bio: 'Dune: Imperium – Uprising and War of the Ring strategist.',
-    favoriteGameIds: ['game-dune-uprising', 'game-war-of-the-ring'],
-    location: '',
-    isPrivate: false,
-    role: 'member',
-    emailVerified: true,
-    acceptedGuidelinesAt: NOW,
-    banned: false,
-    createdAt: NOW,
-    updatedAt: NOW,
-  },
 ];
 
 export const SAMPLE_COMMENTS: ChatMessage[] = [
@@ -940,20 +831,9 @@ export const SAMPLE_COMMENTS: ChatMessage[] = [
     gameId: null,
     threadId: 'global-lounge',
     userId: 'user-emmett',
-    body: 'Welcome to **Emmett’s Board Game Shelf**! Browse the collection and drop a note here whenever we’re planning game night.',
+    body: 'Welcome to **Emmett’s Board Game Shelf**! Create an account anytime to join the chat or suggest what hits the table next.',
     parentId: null,
-    createdAt: '2026-12-29T18:00:00.000Z',
-    editedAt: null,
-    deleted: false,
-  },
-  {
-    id: 'msg-lounge-2',
-    gameId: null,
-    threadId: 'global-lounge',
-    userId: 'user-liam',
-    body: 'Down for **Dune: Imperium – Uprising** or **Furnace** next time!',
-    parentId: 'msg-lounge-1',
-    createdAt: '2026-12-29T18:30:00.000Z',
+    createdAt: NOW,
     editedAt: null,
     deleted: false,
   },
@@ -961,7 +841,7 @@ export const SAMPLE_COMMENTS: ChatMessage[] = [
 
 export function createSampleDatabase(): ShelfDatabase {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     games: EMMETT_GAMES.map((g) => ({
       ...g,
       designers: [...g.designers],
@@ -975,12 +855,7 @@ export function createSampleDatabase(): ShelfDatabase {
       quickReference: { ...g.quickReference },
     })),
     players: DEFAULT_PLAYERS.map((p) => ({ ...p })),
-    plays: SAMPLE_PLAYS.map((p) => ({
-      ...p,
-      players: p.players.map((x) => ({ ...x })),
-      expansionIds: [...p.expansionIds],
-      photoIds: [...p.photoIds],
-    })),
+    plays: [],
     filterPresets: [
       {
         id: 'preset-quick',
@@ -1011,7 +886,7 @@ export function createSampleDatabase(): ShelfDatabase {
       savedTags: ['Co-op', 'Quick', 'Gateway', 'Strategy', 'Campaign', 'Large Group'],
       minGamesForWinRate: 2,
       loungeRules: '1. Keep it friendly and welcoming.\n2. No campaign spoilers without warning.',
-      lastUsedPlayerIds: ['player-emmett', 'player-maya', 'player-liam'],
+      lastUsedPlayerIds: ['player-emmett'],
     },
     users: SAMPLE_USERS.map((u) => ({ ...u, favoriteGameIds: [...u.favoriteGameIds] })),
     communityRatings: [],

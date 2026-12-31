@@ -24,7 +24,14 @@ interface LibraryViewProps {
   onQuickUploadCover: (game: Game, file: File) => void;
 }
 
-type SimpleSort = 'title' | 'playtimeMinutes' | 'complexity' | 'playCount';
+type SimpleSort =
+  | 'title'
+  | 'playtimeMinutes'
+  | 'complexityAsc'
+  | 'complexityDesc'
+  | 'playCount';
+
+type ComplexityBand = 'all' | 'light' | 'medium' | 'heavy';
 
 export function LibraryView({
   games,
@@ -40,6 +47,9 @@ export function LibraryView({
   const [search, setSearch] = useState('');
   const [playerCount, setPlayerCount] = useState<number | null>(null);
   const [maxTime, setMaxTime] = useState<number | null>(null);
+  const [complexityBand, setComplexityBand] = useState<ComplexityBand>('all');
+  const [minComplexity, setMinComplexity] = useState<number | null>(null);
+  const [maxComplexity, setMaxComplexity] = useState<number | null>(null);
   const [coopOnly, setCoopOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'owned' | 'wishlist' | 'all'>('owned');
   const [selectedMechanic, setSelectedMechanic] = useState<string>('all');
@@ -69,6 +79,9 @@ export function LibraryView({
     search.trim() ||
       playerCount !== null ||
       maxTime !== null ||
+      complexityBand !== 'all' ||
+      minComplexity !== null ||
+      maxComplexity !== null ||
       coopOnly ||
       statusFilter !== 'owned' ||
       selectedMechanic !== 'all'
@@ -78,6 +91,9 @@ export function LibraryView({
     setSearch('');
     setPlayerCount(null);
     setMaxTime(null);
+    setComplexityBand('all');
+    setMinComplexity(null);
+    setMaxComplexity(null);
     setCoopOnly(false);
     setStatusFilter('owned');
     setSelectedMechanic('all');
@@ -93,6 +109,25 @@ export function LibraryView({
           return false;
         }
         if (maxTime !== null && g.playtimeMinutes > maxTime) return false;
+
+        // Complexity band filter
+        if (complexityBand !== 'all') {
+          if (g.complexity === null) return false;
+          if (complexityBand === 'light' && g.complexity > 2.05) return false;
+          if (complexityBand === 'medium' && (g.complexity <= 2.05 || g.complexity > 3.2)) {
+            return false;
+          }
+          if (complexityBand === 'heavy' && g.complexity <= 3.2) return false;
+        }
+
+        // Exact min/max complexity filter (optional in More Filters)
+        if (minComplexity !== null && (g.complexity === null || g.complexity < minComplexity)) {
+          return false;
+        }
+        if (maxComplexity !== null && (g.complexity === null || g.complexity > maxComplexity)) {
+          return false;
+        }
+
         if (coopOnly && !g.isCooperative) return false;
         if (selectedMechanic !== 'all' && !g.mechanics.includes(selectedMechanic)) return false;
 
@@ -117,15 +152,30 @@ export function LibraryView({
         switch (sortBy) {
           case 'playtimeMinutes':
             return a.playtimeMinutes - b.playtimeMinutes;
-          case 'complexity':
-            return (a.complexity ?? 0) - (b.complexity ?? 0);
+          case 'complexityAsc':
+            return (a.complexity ?? 99) - (b.complexity ?? 99);
+          case 'complexityDesc':
+            return (b.complexity ?? 0) - (a.complexity ?? 0);
           case 'playCount':
             return (playCounts.get(b.id) ?? 0) - (playCounts.get(a.id) ?? 0);
           default:
             return a.title.localeCompare(b.title);
         }
       });
-  }, [games, search, playerCount, maxTime, coopOnly, statusFilter, selectedMechanic, sortBy, playCounts]);
+  }, [
+    games,
+    search,
+    playerCount,
+    maxTime,
+    complexityBand,
+    minComplexity,
+    maxComplexity,
+    coopOnly,
+    statusFilter,
+    selectedMechanic,
+    sortBy,
+    playCounts,
+  ]);
 
   return (
     <div>
@@ -183,6 +233,23 @@ export function LibraryView({
         </select>
 
         <select
+          aria-label="Filter by complexity"
+          className="select"
+          style={{ width: 'auto', padding: '8px 11px', fontSize: 13.5 }}
+          value={complexityBand}
+          onChange={(e) => {
+            setComplexityBand(e.target.value as ComplexityBand);
+            setMinComplexity(null);
+            setMaxComplexity(null);
+          }}
+        >
+          <option value="all">Any complexity</option>
+          <option value="light">Light (≤ 2.0)</option>
+          <option value="medium">Medium (2.1 – 3.2)</option>
+          <option value="heavy">Heavy (3.2+)</option>
+        </select>
+
+        <select
           aria-label="Sort games"
           className="select"
           style={{ width: 'auto', padding: '8px 11px', fontSize: 13.5 }}
@@ -191,7 +258,8 @@ export function LibraryView({
         >
           <option value="title">A – Z</option>
           <option value="playtimeMinutes">Shortest first</option>
-          <option value="complexity">Lightest first</option>
+          <option value="complexityAsc">Lightest first</option>
+          <option value="complexityDesc">Heaviest first</option>
           <option value="playCount">Most played</option>
         </select>
 
@@ -224,12 +292,47 @@ export function LibraryView({
         </div>
       </div>
 
-      {/* OPTIONAL COLLAPSIBLE EXTRA FILTERS */}
+      {/* OPTIONAL COLLAPSIBLE EXTRA FILTERS (EXACT COMPLEXITY RANGE, MECHANICS, CO-OP) */}
       {moreFiltersOpen && (
         <div
           className="filter-panel"
           style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}
         >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Complexity (1–5):
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={5}
+              step={0.1}
+              className="input"
+              style={{ width: 74, padding: '6px 8px', fontSize: 13 }}
+              placeholder="Min"
+              value={minComplexity ?? ''}
+              onChange={(e) => {
+                setComplexityBand('all');
+                setMinComplexity(e.target.value ? Number(e.target.value) : null);
+              }}
+            />
+            <span style={{ color: 'var(--text-muted)' }}>–</span>
+            <input
+              type="number"
+              min={1}
+              max={5}
+              step={0.1}
+              className="input"
+              style={{ width: 74, padding: '6px 8px', fontSize: 13 }}
+              placeholder="Max"
+              value={maxComplexity ?? ''}
+              onChange={(e) => {
+                setComplexityBand('all');
+                setMaxComplexity(e.target.value ? Number(e.target.value) : null);
+              }}
+            />
+          </div>
+
           <select
             className="select"
             style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }}
@@ -322,7 +425,7 @@ export function LibraryView({
             <Dices size={24} />
           </div>
           <h3>No games match</h3>
-          <p>Try clearing a filter or adding a new game to your shelf.</p>
+          <p>Try clearing a filter or adjusting the complexity range.</p>
           {hasActiveFilters ? (
             <button type="button" className="btn btn-secondary" onClick={clearFilters}>
               Clear Filters

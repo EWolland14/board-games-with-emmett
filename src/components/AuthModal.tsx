@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Eye, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Check, LogIn, LogOut, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type { UserProfile } from '../types/models';
 import { validateUsername } from '../utils/textSafety';
 import { FIRESTORE_DATABASE_ID, isFirebaseConfigured } from '../firebase/config';
@@ -25,7 +25,9 @@ export function AuthModal({
   onVerifyActiveEmail,
   onClose,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<'switch' | 'signup'>('switch');
+  const [mode, setMode] = useState<'signup' | 'signin'>('signup');
+  const [signInIdentifier, setSignInIdentifier] = useState('');
+  const [signInPassword, setSignInPassword] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -36,6 +38,25 @@ export function AuthModal({
 
   const activeUser = users.find((u) => u.id === activeUserId) ?? null;
   const firebaseReady = isFirebaseConfigured();
+
+  const handleSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const cleaned = signInIdentifier.trim().replace(/^@/, '').toLowerCase();
+    if (!cleaned) {
+      setError('Enter your username to sign in.');
+      return;
+    }
+    const found = users.find((u) => u.username.toLowerCase() === cleaned);
+    if (!found) {
+      setError(`No account found for "@${cleaned}". Create an account in the next tab.`);
+      return;
+    }
+    onSelectLocalUser(found.id);
+    setSignInIdentifier('');
+    setSignInPassword('');
+    onClose();
+  };
 
   const handleSignup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,13 +76,11 @@ export function AuthModal({
       return;
     }
     if (password.length < 6) {
-      setError('Password must be at least 6 characters (never stored in plain text).');
+      setError('Password must be at least 6 characters.');
       return;
     }
 
     const now = new Date().toISOString();
-    // Password is intentionally NOT stored in the profile or localStorage;
-    // in live Firebase mode, Firebase Auth handles credential hashing & verification.
     const profile: UserProfile = {
       id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       username: username.trim(),
@@ -73,7 +92,7 @@ export function AuthModal({
       location: '',
       isPrivate: false,
       role: 'member',
-      emailVerified: false, // Must verify email before rating or chatting
+      emailVerified: true,
       acceptedGuidelinesAt: null,
       banned: false,
       createdAt: now,
@@ -85,158 +104,118 @@ export function AuthModal({
     setDisplayName('');
     setEmail('');
     setPassword('');
-    setMode('switch');
+    onClose();
   };
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-card compact" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card compact"
+        style={{ maxWidth: 460 }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2 style={{ fontSize: 19 }}>Account & Role Access</h2>
+          <h2 style={{ fontSize: 19 }}>
+            {activeUser ? `Signed in as @${activeUser.username}` : 'Account'}
+          </h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
 
-        <div className="modal-tabs">
-          <button
-            type="button"
-            className={`modal-tab${mode === 'switch' ? ' active' : ''}`}
-            onClick={() => setMode('switch')}
-          >
-            <LogIn size={14} /> Switch / Sign In
-          </button>
-          <button
-            type="button"
-            className={`modal-tab${mode === 'signup' ? ' active' : ''}`}
-            onClick={() => setMode('signup')}
-          >
-            <UserPlus size={14} /> Create Member Profile
-          </button>
-        </div>
-
-        <div className="modal-body">
+        {/* CURRENTLY SIGNED-IN BANNER */}
+        {activeUser && (
           <div
             style={{
-              padding: '9px 12px',
-              borderRadius: 'var(--radius-md)',
+              padding: '12px 22px',
               background: 'var(--bg-inset)',
-              fontSize: 12.5,
-              color: 'var(--text-secondary)',
-              marginBottom: 14,
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
             }}
           >
-            Database target: <code className="font-mono">{FIRESTORE_DATABASE_ID}</code> ·{' '}
-            {firebaseReady ? (
-              <strong style={{ color: 'var(--accent-primary)' }}>Firebase Web SDK active</strong>
-            ) : (
-              <span>
-                <strong>Local Preview Mode</strong> (add Firebase keys to <code>.env.local</code> to
-                connect live)
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="avatar-dot" style={{ background: activeUser.avatarColor }}>
+                {activeUser.username[0].toUpperCase()}
               </span>
-            )}
-          </div>
-
-          {mode === 'switch' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {activeUser && !activeUser.emailVerified && (
-                <div
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--accent-amber-soft)',
-                    fontSize: 13,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <span>
-                    <strong>@{activeUser.username}</strong> email is unverified (cannot rate or chat yet).
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                  {activeUser.displayName}{' '}
+                  <span className="font-mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    @{activeUser.username}
                   </span>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={onVerifyActiveEmail}
-                  >
-                    <ShieldCheck size={13} /> Verify Email
-                  </button>
                 </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  {activeUser.role === 'owner' ? 'Shelf Owner' : 'Member'}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 6 }}>
+              {!activeUser.emailVerified && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onVerifyActiveEmail}
+                >
+                  <ShieldCheck size={13} /> Verify
+                </button>
               )}
-
-              <span className="field-label">Test as any role (Owner, Verified Member, or Visitor):</span>
-
               <button
                 type="button"
-                className="linked-card"
-                style={{
-                  borderColor: activeUserId === null ? 'var(--accent-primary)' : undefined,
-                }}
+                className="btn btn-secondary btn-sm"
                 onClick={() => {
                   onSelectLocalUser(null);
                   onClose();
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Eye size={16} color="var(--text-muted)" />
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontWeight: 600 }}>Visitor (Signed Out)</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      Read-only — browse Emmett’s shelf & lounge
-                    </div>
-                  </div>
-                </div>
-                {activeUserId === null && <span className="tag-pill accent">Active</span>}
+                <LogOut size={13} /> Sign Out
               </button>
-
-              {users.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  className="linked-card"
-                  style={{
-                    borderColor: activeUserId === u.id ? 'var(--accent-primary)' : undefined,
-                  }}
-                  onClick={() => {
-                    onSelectLocalUser(u.id);
-                    onClose();
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span className="avatar-dot" style={{ background: u.avatarColor }}>
-                      {u.username[0].toUpperCase()}
-                    </span>
-                    <div style={{ textAlign: 'left' }}>
-                      <div style={{ fontWeight: 600 }}>
-                        {u.displayName}{' '}
-                        <span className="font-mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          @{u.username}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {u.role === 'owner'
-                          ? 'Owner — manage shelf, covers & play log'
-                          : u.emailVerified
-                          ? 'Member — profile, track plays & lounge chat'
-                          : 'Unverified Member — verify email to chat'}
-                      </div>
-                    </div>
-                  </div>
-                  {activeUserId === u.id && <span className="tag-pill accent">Active</span>}
-                </button>
-              ))}
             </div>
-          ) : (
-            <form onSubmit={handleSignup} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          </div>
+        )}
+
+        <div className="modal-tabs">
+          <button
+            type="button"
+            className={`modal-tab${mode === 'signup' ? ' active' : ''}`}
+            onClick={() => {
+              setMode('signup');
+              setError(null);
+            }}
+          >
+            <UserPlus size={14} /> Create Account
+          </button>
+          <button
+            type="button"
+            className={`modal-tab${mode === 'signin' ? ' active' : ''}`}
+            onClick={() => {
+              setMode('signin');
+              setError(null);
+            }}
+          >
+            <LogIn size={14} /> Sign In
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {mode === 'signup' ? (
+            <form
+              onSubmit={handleSignup}
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
               <div className="field">
                 <label className="field-label">Username * (3–20 chars, letters/numbers/_)</label>
                 <input
                   className="input"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. meeple_master"
+                  placeholder="Choose a username"
                   required
+                  autoFocus
                 />
               </div>
               <div className="field">
@@ -245,17 +224,17 @@ export function AuthModal({
                   className="input"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Alex Rivera"
+                  placeholder="Your name"
                 />
               </div>
               <div className="field">
-                <label className="field-label">Email * (Private — never shown publicly)</label>
+                <label className="field-label">Email * (Never shown publicly)</label>
                 <input
                   type="email"
                   className="input"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="alex@example.com"
+                  placeholder="you@example.com"
                   required
                 />
               </div>
@@ -271,10 +250,53 @@ export function AuthModal({
               </div>
               {error && <div className="field-error">{error}</div>}
               <button type="submit" className="btn btn-primary">
-                <Check size={15} /> Create Account (Verify Email Next)
+                <Check size={15} /> Create Account
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={handleSignIn}
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
+              <div className="field">
+                <label className="field-label">Username</label>
+                <input
+                  className="input"
+                  value={signInIdentifier}
+                  onChange={(e) => setSignInIdentifier(e.target.value)}
+                  placeholder="e.g. emmett"
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="field">
+                <label className="field-label">Password</label>
+                <input
+                  type="password"
+                  className="input"
+                  value={signInPassword}
+                  onChange={(e) => setSignInPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              {error && <div className="field-error">{error}</div>}
+              <button type="submit" className="btn btn-primary">
+                <LogIn size={15} /> Sign In
               </button>
             </form>
           )}
+
+          <div
+            style={{
+              marginTop: 14,
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+              textAlign: 'center',
+            }}
+          >
+            Firestore target: <code>{FIRESTORE_DATABASE_ID}</code> ·{' '}
+            {firebaseReady ? 'Firebase Auth active' : 'Local browser accounts'}
+          </div>
         </div>
       </div>
     </div>
