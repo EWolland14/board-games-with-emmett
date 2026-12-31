@@ -3,7 +3,10 @@ import {
   Check,
   Image as ImageIcon,
   Link as LinkIcon,
+  RefreshCw,
   RotateCcw,
+  Search,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -19,11 +22,17 @@ import {
   fetchAndCacheCoverUrl,
   saveCoverBlob,
 } from '../storage/imageStore';
+import {
+  fetchBggGameById,
+  fetchCoverForGame,
+  searchBggByTitle,
+  type BggSearchCandidate,
+} from '../services/bggService';
 import { CoverArt } from './CoverArt';
 
 interface GameFormModalProps {
   open: boolean;
-  initialGame: Game | null; // null = Add new game
+  initialGame: Game | null;
   defaultStatus?: OwnershipStatus;
   allGames: Game[];
   players: Player[];
@@ -36,14 +45,7 @@ interface GameFormModalProps {
 
 type FormTab = 'basics' | 'play' | 'shelf' | 'ratings' | 'cover';
 
-const CONDITIONS: GameCondition[] = [
-  'Mint',
-  'Like New',
-  'Good',
-  'Fair',
-  'Worn',
-  'Unopened',
-];
+const CONDITIONS: GameCondition[] = ['Mint', 'Like New', 'Good', 'Fair', 'Worn', 'Unopened'];
 
 const SUGGESTED_MECHANICS = [
   'Deck Building',
@@ -171,6 +173,11 @@ export function GameFormModal({
   const [coverChanged, setCoverChanged] = useState(false);
   const [submittedOnce, setSubmittedOnce] = useState(false);
 
+  // BGG lookup & explicit match picker state
+  const [bggBusy, setBggBusy] = useState(false);
+  const [bggStatus, setBggStatus] = useState<string | null>(null);
+  const [bggCandidates, setBggCandidates] = useState<BggSearchCandidate[]>([]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -185,6 +192,8 @@ export function GameFormModal({
     setPreviewThumb(existingThumbSrc);
     setCoverChanged(false);
     setCoverMessage(null);
+    setBggStatus(null);
+    setBggCandidates([]);
     setSubmittedOnce(false);
     setTab('basics');
   }, [open, initialGame, defaultStatus, existingThumbSrc]);
@@ -200,7 +209,6 @@ export function GameFormModal({
   const errors: ValidationErrors = useMemo(() => validateGame(draft), [draft]);
   const hasErrors = Object.keys(errors).length > 0;
 
-  // Map validation keys back to tabs so user immediately sees which tab needs attention
   const tabErrors = useMemo(() => {
     const map: Record<FormTab, boolean> = {
       basics: Boolean(errors.title || errors.yearPublished || errors.baseGameId),
@@ -258,6 +266,119 @@ export function GameFormModal({
     updateDraft(draftKey, next);
   };
 
+  const applyBggIdLookup = async (bggId: number) => {
+    setBggBusy(true);
+    setBggStatus(`Fetching BGG #${bggId}…`);
+    try {
+      const info = await fetchBggGameById(bggId);
+      setDraft((prev) => {
+        const next: Game = {
+          ...prev,
+          bggId: info.bggId,
+          title: prev.title.trim() || info.title,
+          yearPublished: prev.yearPublished ?? info.yearPublished,
+          publisher: prev.publisher.trim() || info.publishers[0] || prev.publisher,
+          designers: prev.designers.length > 0 ? prev.designers : info.designers,
+          minPlayers: info.minPlayers ?? prev.minPlayers,
+          maxPlayers: info.maxPlayers ?? prev.maxPlayers,
+          playtimeMinutes: info.playtimeMinutes ?? prev.playtimeMinutes,
+          boxMinAge: info.boxMinAge ?? prev.boxMinAge,
+          complexity: info.complexity ?? prev.complexity,
+          bggRating: info.bggRating ?? prev.bggRating,
+          bggRank: info.bggRank ?? prev.bggRank,
+          shortDescription: prev.shortDescription.trim() || info.description,
+          mechanics: prev.mechanics.length > 0 ? prev.mechanics : info.mechanics,
+        };
+        return next;
+      });
+      if (!designersText.trim() && info.designers.length > 0) {
+        setDesignersText(info.designers.join(', '));
+      }
+      if (!mechanicsText.trim() && info.mechanics.length > 0) {
+        setMechanicsText(info.mechanics.join(', '));
+      }
+      setBggCandidates([]);
+
+      // Also fetch & cache BGG cover if user hasn't uploaded a custom photo
+      if (draft.cover.source !== 'upload' && (info.imageUrl || info.thumbnailUrl)) {
+        const imgUrl = info.imageUrl || info.thumbnailUrl!;
+        try {
+          const rec = await fetchAndCacheCoverUrl(draft.id, imgUrl);
+          setPreviewThumb(rec.thumbDataUrl);
+          setCoverChanged(true);
+          setDraft((prev) => ({
+            ...prev,
+            cover: {
+              ...prev.cover,
+              source: 'bgg',
+              sourceUrl: imgUrl,
+              fetchedAt: rec.updatedAt,
+              hasLocalImage: true,
+            },
+          }));
+          setBggStatus(`Loaded BGG #${info.bggId} ("${info.title}") + cached cover offline.`);
+        } catch {
+          setBggStatus(`Loaded BGG #${info.bggId} ("${info.title}"). Cover download skipped.`);
+        }
+      } else {
+        setBggStatus(`Loaded BGG #${info.bggId} ("${info.title}").`);
+      }
+    } catch (err) {
+      setBggStatus(
+        err instanceof Error ? err.message : 'BGG lookup failed — you can still enter fields manually.'
+      );
+    } finally {
+      setBggBusy(false);
+    }
+  };
+
+  const handleSearchBggTitle = async () => {
+    if (!draft.title.trim()) {
+      setBggStatus('Enter a title first to search BoardGameGeek.');
+      return;
+    }
+    setBggBusy(true);
+    setBggStatus(`Searching BGG for "${draft.title.trim()}"…`);
+    setBggCandidates([]);
+    try {
+      const results = await searchBggByTitle(draft.title, draft.yearPublished);
+      if (results.length === 0) {
+        setBggStatus('No matching BGG games found.');
+      } else {
+        setBggCandidates(results);
+        setBggStatus('Pick the exact match below (we never auto-pick without your confirmation):');
+      }
+    } catch (err) {
+      setBggStatus(err instanceof Error ? err.message : 'BGG search failed.');
+    } finally {
+      setBggBusy(false);
+    }
+  };
+
+  const handleAutoFetchCover = async () => {
+    setCoverBusy(true);
+    setCoverMessage('Checking BGG and publisher page…');
+    const result = await fetchCoverForGame(draft, { force: true });
+    if (result.ok && result.thumbDataUrl && result.source) {
+      setPreviewThumb(result.thumbDataUrl);
+      setCoverChanged(true);
+      setDraft((prev) => ({
+        ...prev,
+        cover: {
+          ...prev.cover,
+          source: result.source!,
+          sourceUrl: result.sourceUrl ?? null,
+          fetchedAt: result.fetchedAt ?? new Date().toISOString(),
+          hasLocalImage: true,
+        },
+      }));
+      setCoverMessage(`Fetched from ${result.source.toUpperCase()} and cached locally.`);
+    } else {
+      setCoverMessage(result.reason ?? 'Could not fetch cover automatically.');
+    }
+    setCoverBusy(false);
+  };
+
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -283,9 +404,7 @@ export function GameFormModal({
       setCoverUrlInput('');
       setCoverMessage('Image uploaded, resized, and cached locally for offline use.');
     } catch (err) {
-      setCoverMessage(
-        err instanceof Error ? err.message : 'Failed to process uploaded image.'
-      );
+      setCoverMessage(err instanceof Error ? err.message : 'Failed to process uploaded image.');
     } finally {
       setCoverBusy(false);
     }
@@ -315,7 +434,6 @@ export function GameFormModal({
       }));
       setCoverMessage('Cover downloaded and cached locally for offline viewing.');
     } catch {
-      // Fallback gracefully: store URL reference without breaking form
       setPreviewThumb(url);
       setCoverChanged(true);
       setDraft((prev) => ({
@@ -384,10 +502,10 @@ export function GameFormModal({
 
     const finalErrors = validateGame(normalized);
     if (Object.keys(finalErrors).length > 0) {
-      // Jump to the first tab containing an error
       const orderedTabs: FormTab[] = ['basics', 'play', 'shelf', 'ratings', 'cover'];
       const firstBadTab = orderedTabs.find((t) => {
-        if (t === 'basics') return Boolean(finalErrors.title || finalErrors.yearPublished || finalErrors.baseGameId);
+        if (t === 'basics')
+          return Boolean(finalErrors.title || finalErrors.yearPublished || finalErrors.baseGameId);
         if (t === 'play')
           return Boolean(
             finalErrors.minPlayers ||
@@ -454,10 +572,10 @@ export function GameFormModal({
         <div className="modal-tabs" role="tablist">
           {(
             [
-              ['basics', 'Basics'],
+              ['basics', 'Basics & BGG'],
               ['play', 'Players & Tags'],
               ['shelf', 'Shelf & Purchase'],
-              ['ratings', 'Ratings & BGG'],
+              ['ratings', 'Ratings & Links'],
               ['cover', 'Cover Art'],
             ] as [FormTab, string][]
           ).map(([id, label]) => (
@@ -476,9 +594,124 @@ export function GameFormModal({
         </div>
 
         <div className="modal-body">
-          {/* TAB 1: BASICS */}
+          {/* TAB 1: BASICS & BGG AUTO-IMPORT */}
           {tab === 'basics' && (
             <div className="form-grid">
+              {/* BGG Quick Lookup Strip */}
+              <div
+                className="field full"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--bg-inset)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span className="field-label" style={{ margin: 0 }}>
+                    <Sparkles size={13} color="var(--accent-amber)" />
+                    BoardGameGeek Auto-Fill (Online)
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={bggBusy || !draft.title.trim()}
+                      onClick={handleSearchBggTitle}
+                    >
+                      <Search size={13} />
+                      Search BGG by Title
+                    </button>
+                    {draft.bggId && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={bggBusy}
+                        onClick={() => applyBggIdLookup(draft.bggId!)}
+                      >
+                        <RefreshCw size={13} />
+                        Import BGG #{draft.bggId}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {bggStatus && (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8 }}>
+                    {bggStatus}
+                  </div>
+                )}
+                {bggCandidates.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                      gap: 8,
+                      marginTop: 10,
+                    }}
+                  >
+                    {bggCandidates.map((cand) => (
+                      <button
+                        key={cand.bggId}
+                        type="button"
+                        className="linked-card"
+                        style={{ textAlign: 'left', width: '100%' }}
+                        onClick={() => applyBggIdLookup(cand.bggId)}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                          {cand.thumbnailUrl ? (
+                            <img
+                              src={`/api/proxy?url=${encodeURIComponent(cand.thumbnailUrl)}`}
+                              alt={cand.title}
+                              style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 6,
+                                objectFit: 'cover',
+                                flexShrink: 0,
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 6,
+                                background: 'var(--bg-hover)',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                fontSize: 13,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {cand.title}
+                            </div>
+                            <div className="font-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              {cand.yearPublished ?? '—'} · #{cand.bggId}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="field full">
                 <label className="field-label" htmlFor="game-title">
                   Title *
@@ -583,9 +816,7 @@ export function GameFormModal({
                     id="game-base"
                     className={`select${errors.baseGameId ? ' has-error' : ''}`}
                     value={draft.baseGameId ?? ''}
-                    onChange={(e) =>
-                      updateDraft('baseGameId', e.target.value || null)
-                    }
+                    onChange={(e) => updateDraft('baseGameId', e.target.value || null)}
                   >
                     <option value="">— Select base game —</option>
                     {baseGameCandidates.map((bg) => (
@@ -648,9 +879,7 @@ export function GameFormModal({
                     updateDraft('minPlayers', Math.max(1, Number(e.target.value) || 1))
                   }
                 />
-                {errors.minPlayers && (
-                  <span className="field-error">{errors.minPlayers}</span>
-                )}
+                {errors.minPlayers && <span className="field-error">{errors.minPlayers}</span>}
               </div>
 
               <div className="field">
@@ -667,9 +896,7 @@ export function GameFormModal({
                     updateDraft('maxPlayers', Math.max(1, Number(e.target.value) || 1))
                   }
                 />
-                {errors.maxPlayers && (
-                  <span className="field-error">{errors.maxPlayers}</span>
-                )}
+                {errors.maxPlayers && <span className="field-error">{errors.maxPlayers}</span>}
               </div>
 
               {playerCountRange.length > 0 && (
@@ -766,14 +993,10 @@ export function GameFormModal({
                   max={99}
                   className={`input${errors.boxMinAge ? ' has-error' : ''}`}
                   value={draft.boxMinAge ?? ''}
-                  onChange={(e) =>
-                    updateDraft('boxMinAge', parseOptionalInt(e.target.value))
-                  }
+                  onChange={(e) => updateDraft('boxMinAge', parseOptionalInt(e.target.value))}
                   placeholder="e.g. 10"
                 />
-                {errors.boxMinAge && (
-                  <span className="field-error">{errors.boxMinAge}</span>
-                )}
+                {errors.boxMinAge && <span className="field-error">{errors.boxMinAge}</span>}
               </div>
 
               <div className="field">
@@ -813,9 +1036,7 @@ export function GameFormModal({
                     step={0.05}
                     style={{ flex: 1 }}
                     value={draft.complexity ?? 2.5}
-                    onChange={(e) =>
-                      updateDraft('complexity', Number(e.target.value))
-                    }
+                    onChange={(e) => updateDraft('complexity', Number(e.target.value))}
                   />
                   <input
                     type="number"
@@ -830,9 +1051,7 @@ export function GameFormModal({
                     }
                   />
                 </div>
-                {errors.complexity && (
-                  <span className="field-error">{errors.complexity}</span>
-                )}
+                {errors.complexity && <span className="field-error">{errors.complexity}</span>}
               </div>
 
               <div className="field full">
@@ -861,12 +1080,7 @@ export function GameFormModal({
                         type="button"
                         className={`pill-option${active ? ' selected' : ''}`}
                         onClick={() =>
-                          toggleChipInCommaList(
-                            mechanicsText,
-                            setMechanicsText,
-                            'mechanics',
-                            m
-                          )
+                          toggleChipInCommaList(mechanicsText, setMechanicsText, 'mechanics', m)
                         }
                       >
                         {m}
@@ -967,9 +1181,7 @@ export function GameFormModal({
                   id="condition"
                   className="select"
                   value={draft.condition}
-                  onChange={(e) =>
-                    updateDraft('condition', e.target.value as GameCondition)
-                  }
+                  onChange={(e) => updateDraft('condition', e.target.value as GameCondition)}
                 >
                   {CONDITIONS.map((c) => (
                     <option key={c} value={c}>
@@ -988,9 +1200,7 @@ export function GameFormModal({
                   type="date"
                   className={`input${errors.purchaseDate ? ' has-error' : ''}`}
                   value={draft.purchaseDate ?? ''}
-                  onChange={(e) =>
-                    updateDraft('purchaseDate', e.target.value || null)
-                  }
+                  onChange={(e) => updateDraft('purchaseDate', e.target.value || null)}
                 />
                 {errors.purchaseDate && (
                   <span className="field-error">{errors.purchaseDate}</span>
@@ -1008,14 +1218,10 @@ export function GameFormModal({
                   step={0.01}
                   className={`input${errors.pricePaid ? ' has-error' : ''}`}
                   value={draft.pricePaid ?? ''}
-                  onChange={(e) =>
-                    updateDraft('pricePaid', parseOptionalFloat(e.target.value))
-                  }
+                  onChange={(e) => updateDraft('pricePaid', parseOptionalFloat(e.target.value))}
                   placeholder="0.00"
                 />
-                {errors.pricePaid && (
-                  <span className="field-error">{errors.pricePaid}</span>
-                )}
+                {errors.pricePaid && <span className="field-error">{errors.pricePaid}</span>}
               </div>
 
               <div className="field">
@@ -1086,31 +1292,35 @@ export function GameFormModal({
                   step={0.5}
                   className={`input${errors.myRating ? ' has-error' : ''}`}
                   value={draft.myRating ?? ''}
-                  onChange={(e) =>
-                    updateDraft('myRating', parseOptionalFloat(e.target.value))
-                  }
+                  onChange={(e) => updateDraft('myRating', parseOptionalFloat(e.target.value))}
                   placeholder="e.g. 8.5"
                 />
-                {errors.myRating && (
-                  <span className="field-error">{errors.myRating}</span>
-                )}
+                {errors.myRating && <span className="field-error">{errors.myRating}</span>}
               </div>
 
               <div className="field">
                 <label className="field-label" htmlFor="bgg-id">
                   BoardGameGeek (BGG) ID
                 </label>
-                <input
-                  id="bgg-id"
-                  type="number"
-                  min={1}
-                  className={`input${errors.bggId ? ' has-error' : ''}`}
-                  value={draft.bggId ?? ''}
-                  onChange={(e) =>
-                    updateDraft('bggId', parseOptionalInt(e.target.value))
-                  }
-                  placeholder="e.g. 266192"
-                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="bgg-id"
+                    type="number"
+                    min={1}
+                    className={`input${errors.bggId ? ' has-error' : ''}`}
+                    value={draft.bggId ?? ''}
+                    onChange={(e) => updateDraft('bggId', parseOptionalInt(e.target.value))}
+                    placeholder="e.g. 266192"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={bggBusy || !draft.bggId}
+                    onClick={() => draft.bggId && applyBggIdLookup(draft.bggId)}
+                  >
+                    Fetch
+                  </button>
+                </div>
                 {errors.bggId && <span className="field-error">{errors.bggId}</span>}
               </div>
 
@@ -1140,14 +1350,10 @@ export function GameFormModal({
                   step={0.01}
                   className={`input${errors.bggRating ? ' has-error' : ''}`}
                   value={draft.bggRating ?? ''}
-                  onChange={(e) =>
-                    updateDraft('bggRating', parseOptionalFloat(e.target.value))
-                  }
+                  onChange={(e) => updateDraft('bggRating', parseOptionalFloat(e.target.value))}
                   placeholder="e.g. 8.05"
                 />
-                {errors.bggRating && (
-                  <span className="field-error">{errors.bggRating}</span>
-                )}
+                {errors.bggRating && <span className="field-error">{errors.bggRating}</span>}
               </div>
 
               <div className="field">
@@ -1160,20 +1366,16 @@ export function GameFormModal({
                   min={1}
                   className={`input${errors.bggRank ? ' has-error' : ''}`}
                   value={draft.bggRank ?? ''}
-                  onChange={(e) =>
-                    updateDraft('bggRank', parseOptionalInt(e.target.value))
-                  }
+                  onChange={(e) => updateDraft('bggRank', parseOptionalInt(e.target.value))}
                   placeholder="e.g. 30"
                 />
-                {errors.bggRank && (
-                  <span className="field-error">{errors.bggRank}</span>
-                )}
+                {errors.bggRank && <span className="field-error">{errors.bggRank}</span>}
               </div>
 
               <div className="field full">
                 <label className="field-label" htmlFor="publisher-url">
                   Publisher / Product Page URL
-                  <span className="field-hint">used as fallback for cover lookup</span>
+                  <span className="field-hint">fallback for cover lookup</span>
                 </label>
                 <input
                   id="publisher-url"
@@ -1191,9 +1393,9 @@ export function GameFormModal({
               {otherPlayers.length > 0 && (
                 <div className="field full">
                   <span className="field-label">
-                    Other Players' Ratings (1 – 10, optional)
+                    Local Group Players' Ratings (1 – 10, optional)
                     <span className="field-hint">
-                      helps "What should I play tonight?" match your group
+                      helps "What should I play tonight?" pick a crowd-pleaser
                     </span>
                   </span>
                   <div className="form-grid-3" style={{ marginTop: 4 }}>
@@ -1202,18 +1404,8 @@ export function GameFormModal({
                       const err = errors[`playerRating_${p.id}`];
                       return (
                         <div key={p.id} className="field">
-                          <label
-                            className="field-label"
-                            htmlFor={`pr-${p.id}`}
-                            style={{ fontWeight: 500 }}
-                          >
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                              }}
-                            >
+                          <label className="field-label" htmlFor={`pr-${p.id}`} style={{ fontWeight: 500 }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                               <span
                                 style={{
                                   width: 9,
@@ -1237,11 +1429,8 @@ export function GameFormModal({
                               const parsed = parseOptionalFloat(e.target.value);
                               setDraft((prev) => {
                                 const next = { ...prev.playerRatings };
-                                if (parsed === null) {
-                                  delete next[p.id];
-                                } else {
-                                  next[p.id] = parsed;
-                                }
+                                if (parsed === null) delete next[p.id];
+                                else next[p.id] = parsed;
                                 return { ...prev, playerRatings: next };
                               });
                             }}
@@ -1281,13 +1470,10 @@ export function GameFormModal({
                     </strong>
                   </span>
                   {draft.cover.fetchedAt && (
-                    <span>
-                      Saved: {new Date(draft.cover.fetchedAt).toLocaleDateString()}
-                    </span>
+                    <span>Saved: {new Date(draft.cover.fetchedAt).toLocaleDateString()}</span>
                   )}
                   <span>
-                    Offline copy:{' '}
-                    {draft.cover.hasLocalImage ? 'Cached in IndexedDB' : 'None'}
+                    Offline copy: {draft.cover.hasLocalImage ? 'Cached in IndexedDB' : 'None'}
                   </span>
                 </div>
               </div>
@@ -1314,15 +1500,24 @@ export function GameFormModal({
                       <Upload size={15} />
                       {coverBusy ? 'Processing…' : 'Upload Cover Image'}
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={coverBusy}
+                      onClick={handleAutoFetchCover}
+                    >
+                      <RefreshCw size={15} />
+                      Auto-Fetch (BGG / Publisher)
+                    </button>
                     {draft.cover.source !== 'placeholder' && (
                       <button
                         type="button"
-                        className="btn btn-secondary"
+                        className="btn btn-ghost"
                         disabled={coverBusy}
                         onClick={handleResetPlaceholder}
                       >
                         <RotateCcw size={15} />
-                        Use Placeholder
+                        Placeholder
                       </button>
                     )}
                   </div>
@@ -1371,36 +1566,27 @@ export function GameFormModal({
                     <span>{coverMessage}</span>
                   </div>
                 )}
-
-                <div
-                  style={{
-                    fontSize: 12.5,
-                    color: 'var(--text-muted)',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px dashed var(--border-strong)',
-                  }}
-                >
-                  Automatic BGG cover lookup, title-search match picker, publisher-page
-                  fallback, and bulk "Fetch missing covers" arrive in Phase 6. Uploaded
-                  covers are compressed and saved right now into IndexedDB.
-                </div>
               </div>
             </div>
           )}
         </div>
 
         <div className="modal-footer">
-          <div style={{ fontSize: 12.5, color: hasErrors && submittedOnce ? 'var(--accent-danger)' : 'var(--text-muted)' }}>
+          <div
+            style={{
+              fontSize: 12.5,
+              color: hasErrors && submittedOnce ? 'var(--accent-danger)' : 'var(--text-muted)',
+            }}
+          >
             {hasErrors && submittedOnce
               ? 'Please fix the highlighted validation errors before saving.'
-              : 'Changes autosave to your local shelf immediately.'}
+              : 'Changes autosave locally immediately.'}
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" disabled={coverBusy}>
+            <button type="submit" className="btn btn-primary" disabled={coverBusy || bggBusy}>
               <Check size={16} />
               {initialGame ? 'Save Changes' : 'Add to Shelf'}
             </button>

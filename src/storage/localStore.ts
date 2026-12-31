@@ -2,11 +2,11 @@ import type { ShelfDatabase } from '../types/models';
 import { createSampleDatabase } from '../data/sampleData';
 
 export const STORAGE_KEY = 'emmetts_board_game_shelf_v1';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
- * Loads the persisted ShelfDatabase from localStorage.
- * Seeds realistic sample data on first launch so the shelf works immediately.
+ * Loads the persisted ShelfDatabase from localStorage and upgrades older schemas
+ * non-destructively so Phase 1 collections smoothly gain plays & community collections.
  */
 export function loadDatabase(): ShelfDatabase {
   try {
@@ -25,30 +25,50 @@ export function loadDatabase(): ShelfDatabase {
     }
 
     const fallback = createSampleDatabase();
-    return {
-      schemaVersion: parsed.schemaVersion ?? SCHEMA_VERSION,
+    const isUpgradingFromV1 = (parsed.schemaVersion ?? 1) < 2;
+
+    const merged: ShelfDatabase = {
+      schemaVersion: SCHEMA_VERSION,
       games: parsed.games,
       players: Array.isArray(parsed.players) ? parsed.players : fallback.players,
-      plays: Array.isArray(parsed.plays) ? parsed.plays : [],
-      filterPresets: Array.isArray(parsed.filterPresets)
-        ? parsed.filterPresets
-        : fallback.filterPresets,
+      plays:
+        Array.isArray(parsed.plays) && (parsed.plays.length > 0 || !isUpgradingFromV1)
+          ? parsed.plays
+          : fallback.plays,
+      filterPresets:
+        Array.isArray(parsed.filterPresets) && parsed.filterPresets.length > 0
+          ? parsed.filterPresets
+          : fallback.filterPresets,
       settings: {
         ...fallback.settings,
         ...(parsed.settings ?? {}),
       },
+      users: Array.isArray(parsed.users) ? parsed.users : fallback.users,
+      communityRatings: Array.isArray(parsed.communityRatings)
+        ? parsed.communityRatings
+        : fallback.communityRatings,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : fallback.comments,
+      reports: Array.isArray(parsed.reports) ? parsed.reports : fallback.reports,
+      blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
+      notifications: Array.isArray(parsed.notifications)
+        ? parsed.notifications
+        : fallback.notifications,
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      activeUserId:
+        parsed.activeUserId !== undefined ? parsed.activeUserId : fallback.activeUserId,
       lastSavedAt: parsed.lastSavedAt ?? new Date().toISOString(),
     };
+
+    if (isUpgradingFromV1) {
+      saveDatabase(merged);
+    }
+    return merged;
   } catch (err) {
     console.error('Failed to read localStorage, falling back to sample data:', err);
     return createSampleDatabase();
   }
 }
 
-/**
- * Persists the entire ShelfDatabase to localStorage.
- * Returns { ok, error } so the UI can warn the user if browser storage is full.
- */
 export function saveDatabase(db: ShelfDatabase): { ok: boolean; error?: string } {
   try {
     const payload: ShelfDatabase = {

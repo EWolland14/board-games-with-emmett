@@ -1,23 +1,18 @@
 /**
  * Core Data Structures for Emmett's Board Game Shelf
  * --------------------------------------------------
- * Designed upfront for all 7 phases so localStorage & IndexedDB schemas remain
- * stable as filters, rules/videos, play logging, stats, and BGG import arrive.
+ * Combines the personal local-first board game tracker (localStorage + IndexedDB)
+ * with the shared Firestore (`emmettboardgames-db`) community layer:
+ * profiles, community ratings, game threads, global lounge, moderation,
+ * blocks, notifications, and owner audit logs.
  */
 
-/** Ownership status of a game or expansion in the collection. */
 export type OwnershipStatus = 'owned' | 'wishlist' | 'previously_owned';
-
-/** Physical box/component condition. */
 export type GameCondition = 'Mint' | 'Like New' | 'Good' | 'Fair' | 'Worn' | 'Unopened';
-
-/** Where a game's cover image came from (uploaded images always take priority). */
 export type CoverImageSource = 'upload' | 'bgg' | 'url' | 'publisher' | 'placeholder';
-
-/** Standard labels for rulebooks & video links (custom strings also allowed). */
 export type ResourceLabel = 'Tutorial' | 'Gameplay' | 'Rulebook' | 'Review' | 'FAQ' | string;
+export type UserRole = 'owner' | 'member' | 'visitor';
 
-/** External rulebook, tutorial, gameplay video, or FAQ link attached to a game. */
 export interface ResourceLink {
   id: string;
   url: string;
@@ -26,7 +21,6 @@ export interface ResourceLink {
   thumbnailUrl?: string;
 }
 
-/** Structured quick-reference card shown on the game detail page (Phase 3). */
 export interface QuickReferenceNotes {
   setupSteps: string;
   turnStructure: string;
@@ -34,76 +28,63 @@ export interface QuickReferenceNotes {
   commonRuleQuestions: string;
 }
 
-/**
- * Metadata for a game's cover art.
- * Actual image blobs (resized grid thumbnail + full detail image) are cached
- * offline in IndexedDB keyed by `game.id` so localStorage stays lightweight.
- */
 export interface CoverImageMeta {
   source: CoverImageSource;
-  /** Original remote URL if fetched from BGG, URL, or publisher page. */
   sourceUrl: string | null;
-  /** ISO timestamp when the image was uploaded or fetched. */
   fetchedAt: string | null;
-  /** True when a local cached copy exists in IndexedDB for offline rendering. */
   hasLocalImage: boolean;
-  /** Optional warm color swatch used by the bespoke typographic placeholder. */
   accentColor?: string;
 }
 
-/**
- * Primary entity representing either a standalone board game or a first-class
- * expansion linked to a base game (`isExpansion` + `baseGameId`).
- */
+/** Primary board game or linked expansion in Emmett's collection. */
 export interface Game {
   id: string;
   title: string;
   publisher: string;
   designers: string[];
   yearPublished: number | null;
-  shortDescription: string; // 1-3 sentences shown in cards and headers
-  notes: string; // Longer personal notes
+  shortDescription: string;
+  notes: string;
 
   // First-class expansion support
   isExpansion: boolean;
   baseGameId: string | null;
 
-  // Player counts ("fits N players" checks minPlayers <= N <= maxPlayers)
+  // Player counts
   minPlayers: number;
   maxPlayers: number;
   bestPlayerCounts: number[];
 
   // Ages
-  boxMinAge: number | null; // Printed on the box
-  recommendedAge: number | null; // Emmett's / community recommendation
+  boxMinAge: number | null;
+  recommendedAge: number | null;
 
   // Playtime & complexity
-  playtimeMinutes: number; // Typical length in minutes
+  playtimeMinutes: number;
   playtimeScalesWithPlayers: boolean;
-  playtimeNotes: string; // e.g. "20 min per player"
-  complexity: number | null; // 1.0 (light) to 5.0 (heavy)
+  playtimeNotes: string;
+  complexity: number | null; // 1.0 to 5.0
   isCooperative: boolean;
 
-  // Taxonomy & discovery tags
-  mechanics: string[]; // e.g., deck-building, worker placement, co-op
-  themes: string[]; // e.g., Nature, Sci-Fi, Medieval
-  customTags: string[]; // User-defined tags e.g., "Date Night", "Gateway"
+  // Taxonomy
+  mechanics: string[];
+  themes: string[];
+  customTags: string[];
 
-  // Ownership, acquisition, condition & shelf placement
+  // Acquisition & physical shelf
   status: OwnershipStatus;
-  purchaseDate: string | null; // YYYY-MM-DD
-  pricePaid: number | null; // USD
+  purchaseDate: string | null;
+  pricePaid: number | null;
   whereBought: string;
   isGift: boolean;
   condition: GameCondition;
   missingPieces: boolean;
   missingPiecesNotes: string;
-  location: string; // Shelf, box, or room
+  location: string;
 
-  // Personal & group ratings
+  // Owner & local group ratings
   myRating: number | null; // 1 to 10
   shortReview: string;
-  /** Optional 1-10 ratings by other players (keyed by Player.id). */
   playerRatings: Record<string, number>;
 
   // BoardGameGeek & publisher metadata
@@ -112,23 +93,27 @@ export interface Game {
   bggRank: number | null;
   publisherUrl: string;
 
-  // Cover art metadata (binary blobs stored in IndexedDB)
+  // Cover art metadata (binary blobs cached in IndexedDB)
   cover: CoverImageMeta;
 
-  // Rules & video resources (Phase 3)
+  // Rules & video resources
   rulesLinks: ResourceLink[];
   teachInFiveMinutes: string;
   quickReference: QuickReferenceNotes;
 
-  // Editable personal summary (Phase 5)
+  // Editable personal summary
   customSummary: string;
 
-  // Audit timestamps
+  // Cached public community aggregates (computed & mirrored in Firestore `games`)
+  communityAvgRating?: number | null;
+  communityRatingCount?: number;
+  commentCount?: number;
+
   createdAt: string;
   updatedAt: string;
 }
 
-/** Saved player profile used for play logs and per-player ratings. */
+/** Local table player profile used for play logs & group recommendations. */
 export interface Player {
   id: string;
   name: string;
@@ -137,20 +122,18 @@ export interface Player {
   notes?: string;
 }
 
-/** Individual participant record within a logged PlaySession (Phase 4). */
 export interface PlayParticipant {
   playerId: string;
-  score: number | null; // Nullable for unscored / co-op games
-  placement: number | null; // 1 = 1st, etc.
+  score: number | null;
+  placement: number | null;
   isWinner: boolean;
 }
 
-/** Logged play session (Phase 4) with co-op, expansion, and timer support. */
 export interface PlaySession {
   id: string;
   gameId: string;
   date: string; // YYYY-MM-DD
-  isPlanned: boolean; // Allows future dates only when marked as planned
+  isPlanned: boolean;
   location: string;
   durationMinutes: number | null;
   players: PlayParticipant[];
@@ -162,12 +145,115 @@ export interface PlaySession {
   expansionIds: string[];
   houseRules: string;
   moodNotes: string;
-  photoIds: string[]; // Keys in IndexedDB
+  photoIds: string[]; // Stored in IndexedDB
   createdAt: string;
   updatedAt: string;
 }
 
-/** Filter state & saved preset schema (Phase 2). */
+/* ==========================================================================
+   Shared Community / Firestore (`emmettboardgames-db`) Collections
+   ========================================================================== */
+
+/** `users` collection — public/private member profile (never stores email publicly). */
+export interface UserProfile {
+  id: string;
+  username: string; // unique, 3-20 chars [a-zA-Z0-9_]
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  bio: string; // max 280 chars
+  favoriteGameIds: string[]; // up to 5
+  location: string; // optional city/state only
+  isPrivate: boolean; // private shows only username & avatar
+  role: 'owner' | 'member';
+  emailVerified: boolean;
+  acceptedGuidelinesAt: string | null;
+  banned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `ratings` collection — one rating per user per game (`id = ${userId}_${gameId}`). */
+export interface CommunityRating {
+  id: string;
+  userId: string;
+  gameId: string;
+  score: number; // 1 to 10 (0.5 increments supported)
+  shortReview: string; // max 1000 chars
+  recommendedPlayers: string; // e.g. "Best at 4"
+  playedBefore: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `comments` collection — game discussion threads (`gameId != null`) & global lounge (`threadId = 'global-lounge'`). */
+export interface ChatMessage {
+  id: string;
+  gameId: string | null;
+  threadId: string; // 'global-lounge' or `game:${gameId}`
+  userId: string;
+  body: string; // max 1000 chars
+  parentId: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deleted: boolean;
+  deletedByRole?: 'author' | 'owner';
+  flaggedReason?: string | null;
+}
+
+export type ReportStatus = 'open' | 'reviewed' | 'dismissed' | 'actioned';
+
+/** `reports` collection — member-submitted or auto-flagged content reports. */
+export interface ModerationReport {
+  id: string;
+  reporterId: string; // or 'system-filter'
+  targetType: 'comment' | 'profile';
+  targetId: string;
+  reason: string;
+  status: ReportStatus;
+  resolutionNote?: string;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+/** `blocks` collection — hides blocked user's messages from the blocker. */
+export interface UserBlock {
+  id: string; // `${blockerId}_${blockedId}`
+  blockerId: string;
+  blockedId: string;
+  createdAt: string;
+}
+
+/** `notifications` collection — reply & rated-game comment alerts. */
+export interface UserNotification {
+  id: string;
+  userId: string;
+  actorUserId: string;
+  type: 'reply' | 'game_comment' | 'mention';
+  gameId: string | null;
+  commentId: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
+/** `audit_logs` collection — records owner moderation actions. */
+export interface AuditLogEntry {
+  id: string;
+  ownerId: string;
+  action:
+    | 'delete_comment'
+    | 'restore_comment'
+    | 'ban_user'
+    | 'unban_user'
+    | 'resolve_report'
+    | 'update_lounge_rules';
+  targetId: string;
+  summary: string;
+  createdAt: string;
+}
+
+/** Filter state & saved presets. */
 export interface FilterState {
   search: string;
   playerCount: number | null;
@@ -184,6 +270,9 @@ export interface FilterState {
   condition: GameCondition | 'all';
   location: string | 'all';
   minRating: number | null;
+  minCommunityRating: number | null;
+  minCommunityCount: number | null;
+  highlyRatedByMembers: boolean;
   includeExpansions: boolean;
   cooperativeOnly: boolean;
 }
@@ -191,6 +280,7 @@ export interface FilterState {
 export type SortField =
   | 'title'
   | 'myRating'
+  | 'communityRating'
   | 'lastPlayed'
   | 'playCount'
   | 'playtimeMinutes'
@@ -212,9 +302,11 @@ export interface AppSettings {
   savedLocations: string[];
   savedTags: string[];
   minGamesForWinRate: number;
+  loungeRules: string;
+  lastUsedPlayerIds: string[];
 }
 
-/** Top-level persisted root saved to localStorage. */
+/** Top-level persisted root saved to localStorage (and mirrored to Firestore when configured). */
 export interface ShelfDatabase {
   schemaVersion: number;
   games: Game[];
@@ -222,6 +314,18 @@ export interface ShelfDatabase {
   plays: PlaySession[];
   filterPresets: FilterPreset[];
   settings: AppSettings;
+
+  // Shared community collections
+  users: UserProfile[];
+  communityRatings: CommunityRating[];
+  comments: ChatMessage[];
+  reports: ModerationReport[];
+  blocks: UserBlock[];
+  notifications: UserNotification[];
+  auditLogs: AuditLogEntry[];
+  /** Currently active signed-in user ID in local demo mode (null = read-only visitor). */
+  activeUserId: string | null;
+
   lastSavedAt: string;
 }
 
@@ -231,4 +335,7 @@ export type ActivePage =
   | 'wishlist'
   | 'log-play'
   | 'stats'
+  | 'lounge'
+  | 'profile'
+  | 'moderation'
   | 'settings';

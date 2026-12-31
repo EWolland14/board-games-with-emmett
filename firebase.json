@@ -1,0 +1,7 @@
+{
+  "firestore": {
+    "database": "emmettboardgames-db",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}

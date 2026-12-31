@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Clock,
+  Dices,
   Layers,
   MapPin,
   Puzzle,
@@ -14,6 +15,9 @@ import { CoverArt } from './CoverArt';
 interface GameCardProps {
   game: Game;
   baseGameTitle?: string;
+  communityAvg?: number | null;
+  communityCount?: number;
+  playCount?: number;
   thumbSrc?: string;
   viewMode: 'grid' | 'list';
   onSelect: (gameId: string) => void;
@@ -22,6 +26,9 @@ interface GameCardProps {
 export function GameCard({
   game,
   baseGameTitle,
+  communityAvg = null,
+  communityCount = 0,
+  playCount = 0,
   thumbSrc,
   viewMode,
   onSelect,
@@ -108,9 +115,21 @@ export function GameCard({
               {game.complexity.toFixed(1)}
             </span>
           )}
+          <span className="spec-item" title="Logged plays">
+            <Dices size={13} />
+            {playCount}
+          </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {communityAvg !== null && communityCount > 0 && (
+            <span
+              className="tag-pill accent font-mono"
+              title={`Community avg from ${communityCount} member ratings`}
+            >
+              Comm {communityAvg.toFixed(1)} ({communityCount})
+            </span>
+          )}
           {game.myRating !== null ? (
             <span
               className="font-mono"
@@ -122,6 +141,7 @@ export function GameCard({
                 fontSize: 13.5,
                 color: 'var(--accent-amber)',
               }}
+              title="Owner rating"
             >
               <Star size={14} fill="currentColor" />
               {game.myRating.toFixed(1)}
@@ -162,12 +182,23 @@ export function GameCard({
               <span className="status-pill wishlist">Wishlist</span>
             )}
           </div>
-          {game.myRating !== null && (
-            <span className="rating-badge" title="My rating (out of 10)">
-              <Star size={11} fill="currentColor" />
-              {game.myRating.toFixed(1)}
-            </span>
-          )}
+          <div style={{ display: 'flex', gap: 5 }}>
+            {communityAvg !== null && communityCount > 0 && (
+              <span
+                className="rating-badge"
+                style={{ background: 'rgba(44, 94, 70, 0.9)', color: '#fff' }}
+                title={`Community average (${communityCount} member ratings)`}
+              >
+                {communityAvg.toFixed(1)} ({communityCount})
+              </span>
+            )}
+            {game.myRating !== null && (
+              <span className="rating-badge" title="Owner rating (out of 10)">
+                <Star size={11} fill="currentColor" />
+                {game.myRating.toFixed(1)}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -177,6 +208,11 @@ export function GameCard({
           <div className="game-card-meta">
             {game.yearPublished && <span className="font-mono">{game.yearPublished}</span>}
             {game.publisher && <span>· {game.publisher}</span>}
+            {playCount > 0 && (
+              <span className="font-mono" style={{ color: 'var(--accent-primary)' }}>
+                · {playCount} {playCount === 1 ? 'play' : 'plays'}
+              </span>
+            )}
           </div>
         </div>
 

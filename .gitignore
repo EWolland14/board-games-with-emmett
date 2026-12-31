@@ -3,3 +3,10 @@ dist/
 .DS_Store
 *.log
 .vite/
+.env
+.env.*
+!.env.example
+.secrets/
+*service-account*.json
+*firebase-adminsdk*.json
+
