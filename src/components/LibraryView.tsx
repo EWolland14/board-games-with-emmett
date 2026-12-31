@@ -396,20 +396,11 @@ export function LibraryView({
       )}
 
       {/* SUBTLE COUNT LINE */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 14,
-          fontSize: 13,
-          color: 'var(--text-muted)',
-        }}
-      >
+      <div className="table-caption">
         <span>
-          Showing <strong style={{ color: 'var(--text-primary)' }}>{visibleGames.length}</strong>{' '}
+          Showing <strong>{visibleGames.length}</strong>{' '}
           {visibleGames.length === 1 ? 'game' : 'games'}
-          {canManageLibrary ? ' · Hover any cover to upload art' : ''}
+          {canManageLibrary ? ' · Hover any card to upload cover art' : ''}
         </span>
         {hasActiveFilters && !moreFiltersOpen && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>

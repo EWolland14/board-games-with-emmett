@@ -700,7 +700,7 @@ export function App() {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+                <span style={{ fontSize: 13, color: 'var(--wood-text)', fontWeight: 600, textShadow: '0 1px 4px rgba(18,10,4,0.5)' }}>
                   Members:
                 </span>
                 {db.users.map((u) => (

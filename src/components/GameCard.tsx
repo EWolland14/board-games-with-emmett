@@ -45,7 +45,7 @@ export function GameCard({
 
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="font-display" style={{ fontWeight: 600, fontSize: 16 }}>
+            <span className="font-display" style={{ fontWeight: 700, fontSize: 17 }}>
               {game.title}
             </span>
             {game.isCooperative && <span className="tag-pill coop">Co-op</span>}
@@ -90,7 +90,7 @@ export function GameCard({
 
   return (
     <article
-      className="game-card"
+      className="game-card tabletop-card"
       role="button"
       tabIndex={0}
       onClick={() => onSelect(game.id)}
@@ -101,74 +101,82 @@ export function GameCard({
         }
       }}
     >
-      <div className="game-card-cover-wrap">
-        <CoverArt game={game} variant="thumb" thumbSrc={thumbSrc} />
+      {/* Decorative antique-brass corner filigree */}
+      <span className="card-corner tl" aria-hidden="true" />
+      <span className="card-corner tr" aria-hidden="true" />
+      <span className="card-corner bl" aria-hidden="true" />
+      <span className="card-corner br" aria-hidden="true" />
 
-        {game.isCooperative && (
-          <div className="game-card-badges-top">
-            <span className="status-pill coop">Co-op</span>
-          </div>
-        )}
+      <div className="tabletop-card-inner">
+        <div className="game-card-cover-wrap tabletop-frame">
+          <CoverArt game={game} variant="thumb" thumbSrc={thumbSrc} />
 
-        {canEditCover && onQuickUploadCover && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              style={{ display: 'none' }}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onQuickUploadCover(game, file);
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              className="cover-upload-pill"
-              onClick={(e) => {
-                e.stopPropagation();
-                fileRef.current?.click();
-              }}
-              title="Upload cover art"
-            >
-              <Upload size={11} />
-              {game.cover.hasLocalImage ? 'Change cover' : 'Add cover'}
-            </button>
-          </>
-        )}
-      </div>
+          {game.isCooperative && (
+            <div className="game-card-badges-top">
+              <span className="status-pill coop">Co-op</span>
+            </div>
+          )}
 
-      <div className="game-card-body">
-        <div>
-          <h3 className="game-card-title">{game.title}</h3>
-          <div className="game-card-meta">
-            {game.yearPublished && <span className="font-mono">{game.yearPublished}</span>}
-            {game.publisher && <span>· {game.publisher}</span>}
-          </div>
+          {canEditCover && onQuickUploadCover && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onQuickUploadCover(game, file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="cover-upload-pill"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileRef.current?.click();
+                }}
+                title="Upload cover art"
+              >
+                <Upload size={11} />
+                {game.cover.hasLocalImage ? 'Change cover' : 'Add cover'}
+              </button>
+            </>
+          )}
         </div>
 
-        <div className="game-card-specs">
-          <span className="spec-item" title="Players">
-            <Users size={13} />
-            {formatPlayerCount(game.minPlayers, game.maxPlayers)}p
-          </span>
-          <span className="spec-item" title="Typical playing time">
-            <Clock size={13} />
-            {formatPlaytime(game.playtimeMinutes)}
-          </span>
-          {game.complexity !== null && (
-            <span className="spec-item" title="Complexity (1–5)">
-              <Layers size={13} />
-              {game.complexity.toFixed(1)}
+        <div className="game-card-body">
+          <div>
+            <h3 className="game-card-title">{game.title}</h3>
+            <div className="game-card-meta">
+              {game.yearPublished && <span className="font-mono">{game.yearPublished}</span>}
+              {game.publisher && <span>· {game.publisher}</span>}
+            </div>
+          </div>
+
+          <div className="game-card-specs">
+            <span className="spec-item" title="Players">
+              <Users size={13} />
+              {formatPlayerCount(game.minPlayers, game.maxPlayers)}p
             </span>
-          )}
-          {playCount > 0 && (
-            <span style={{ marginLeft: 'auto', color: 'var(--accent-primary)', fontWeight: 600 }}>
-              {playCount}×
+            <span className="spec-item" title="Typical playing time">
+              <Clock size={13} />
+              {formatPlaytime(game.playtimeMinutes)}
             </span>
-          )}
+            {game.complexity !== null && (
+              <span className="spec-item" title="Complexity (1–5)">
+                <Layers size={13} />
+                {game.complexity.toFixed(1)}
+              </span>
+            )}
+            {playCount > 0 && (
+              <span style={{ marginLeft: 'auto', color: 'var(--accent-primary)', fontWeight: 600 }}>
+                {playCount}×
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </article>
