@@ -15,6 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
 const COVERS_DIR = path.join(DIST_DIR, 'covers');
 const GAMEPLAY_DIR = path.join(DIST_DIR, 'gameplay');
+const TABLE_PHOTOS_DIR = path.join(DIST_DIR, 'table-photos');
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = '0.0.0.0';
 
@@ -242,6 +243,21 @@ const server = http.createServer(async (req, res) => {
 
   if (parsedUrl.pathname === '/api/gameplay' || parsedUrl.pathname.startsWith('/api/gameplay/')) {
     await handleImageStoreApi(req, res, parsedUrl, '/api/gameplay', GAMEPLAY_DIR, '/gameplay');
+    return;
+  }
+
+  if (
+    parsedUrl.pathname === '/api/table-photos' ||
+    parsedUrl.pathname.startsWith('/api/table-photos/')
+  ) {
+    await handleImageStoreApi(
+      req,
+      res,
+      parsedUrl,
+      '/api/table-photos',
+      TABLE_PHOTOS_DIR,
+      '/table-photos'
+    );
     return;
   }
 

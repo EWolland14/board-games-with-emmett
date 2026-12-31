@@ -13,6 +13,209 @@ export const DEFAULT_PLAYERS: Player[] = [
 
 const NOW = '2026-12-31T13:45:00.000Z';
 
+function ytVideo(
+  id: string,
+  ytId: string,
+  title: string,
+  label: 'Tutorial' | 'Gameplay'
+) {
+  return {
+    id,
+    url: `https://www.youtube.com/watch?v=${ytId}`,
+    title,
+    label,
+    thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+  };
+}
+
+/**
+ * Verified YouTube Tutorial & Gameplay videos curated for all 13 games.
+ */
+export const DEFAULT_GAME_VIDEOS: Record<string, Game['rulesLinks']> = {
+  'game-dune-uprising': [
+    ytVideo(
+      'vid-dune-tut',
+      '3cwzF63F0ks',
+      'Watch It Played — Dune: Imperium Uprising How To Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-dune-gp',
+      'URhs4Nb4TzY',
+      "No Rolls Barred — Let's Play Dune: Imperium Uprising",
+      'Gameplay'
+    ),
+  ],
+  'game-mysterium': [
+    ytVideo(
+      'vid-mysterium-tut',
+      'mhCv0CZW2UM',
+      'Teach The Table — How to Play Mysterium in 6 Minutes',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-mysterium-gp',
+      '_08WJL_ZqYE',
+      "Polygon Overboard — Let's Play Mysterium",
+      'Gameplay'
+    ),
+  ],
+  'game-everdell': [
+    ytVideo(
+      'vid-everdell-tut',
+      '1b9zQz7COxs',
+      'Watch It Played — Everdell How To Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-everdell-gp',
+      'V8HN6KxWP2o',
+      'Board Game Plays — Everdell Board Game Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-splendor': [
+    ytVideo(
+      'vid-splendor-tut',
+      'rue8-jvbc9I',
+      'Watch It Played — Splendor How To Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-splendor-gp',
+      'NfxCL4sNHTU',
+      'BenGamin Games — Splendor Full Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-7-wonders-architects': [
+    ytVideo(
+      'vid-7wa-tut',
+      'SJvGd1MCMNE',
+      'Repos Production — How to Play 7 Wonders: Architects in 8 Minutes',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-7wa-gp',
+      'sxpKR6nr3qw',
+      'BoardGameGeek GameNight! — 7 Wonders: Architects Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-furnace': [
+    ytVideo(
+      'vid-furnace-tut',
+      'hnLbXgWDeOk',
+      'BoardGameTeacher — Furnace: Learn to Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-furnace-gp',
+      'Fku1PCj7Nps',
+      'BoardGameGeek GameNight! — Furnace Full Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-catan': [
+    ytVideo(
+      'vid-catan-tut',
+      '8Yj0Y3GKE40',
+      'Gather Together Games — How To Play Catan',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-catan-gp',
+      'AEubKblcaiM',
+      "No Rolls Barred — Let's Play Catan",
+      'Gameplay'
+    ),
+  ],
+  'game-treasure-island': [
+    ytVideo(
+      'vid-treasure-tut',
+      'bDWs6hjlWmg',
+      'Games Across The Board — Treasure Island Rules Tutorial',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-treasure-gp',
+      'ql2-ESb6FkE',
+      'KristiansBrain — Treasure Island Board Game Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-betrayal-3rd': [
+    ytVideo(
+      'vid-betrayal-tut',
+      'Mj6WSxvZSa8',
+      'Hasbro Games — How To Play Betrayal at House on the Hill (3rd Edition)',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-betrayal-gp',
+      '-evIL9c59B8',
+      "Tantrums & Tabletops — Let's Play Betrayal at House on the Hill (3rd Edition)",
+      'Gameplay'
+    ),
+  ],
+  'game-sky-team': [
+    ytVideo(
+      'vid-skyteam-tut',
+      'akX8WfuqUXo',
+      'Before You Play — Sky Team Official How To Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-skyteam-gp',
+      'p7B5bJy9_Qs',
+      'Legendary Tactics — Sky Team Full Game Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-azul': [
+    ytVideo(
+      'vid-azul-tut',
+      '193R2h2M3Yk',
+      'Triple S Games — How to Play Azul',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-azul-gp',
+      '1rcT02HfPzI',
+      'Never Bored Gaming — Azul Full Playthrough',
+      'Gameplay'
+    ),
+  ],
+  'game-gloomhaven-jotl': [
+    ytVideo(
+      'vid-jotl-tut',
+      's9fjSKYxPFA',
+      'BoardgameNinja — Gloomhaven: Jaws of the Lion How to Play',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-jotl-gp',
+      'V6R8MSQaRWI',
+      "Rob's Gaming Table — Gloomhaven: Jaws of the Lion Playthrough",
+      'Gameplay'
+    ),
+  ],
+  'game-war-of-the-ring': [
+    ytVideo(
+      'vid-wotr-tut',
+      'QCwj9WO3-To',
+      'RTFM — How to Play War of the Ring in 28 Minutes',
+      'Tutorial'
+    ),
+    ytVideo(
+      'vid-wotr-gp',
+      'st75I41cF-8',
+      'All Aboard Boardgames — War of the Ring (2nd Edition) 2-Player Playthrough',
+      'Gameplay'
+    ),
+  ],
+};
+
 /**
  * Emmett's Personal Board Game Collection (13 Owned Games)
  * All titles, publishers, designers, player counts, playtimes, complexities,
@@ -841,7 +1044,7 @@ export const SAMPLE_COMMENTS: ChatMessage[] = [
 
 export function createSampleDatabase(): ShelfDatabase {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     games: EMMETT_GAMES.map((g) => ({
       ...g,
       designers: [...g.designers],
@@ -851,7 +1054,10 @@ export function createSampleDatabase(): ShelfDatabase {
       customTags: [...g.customTags],
       playerRatings: { ...g.playerRatings },
       cover: { ...g.cover },
-      rulesLinks: g.rulesLinks.map((r) => ({ ...r })),
+      rulesLinks: [
+        ...g.rulesLinks.map((r) => ({ ...r })),
+        ...(DEFAULT_GAME_VIDEOS[g.id] ?? []).map((r) => ({ ...r })),
+      ],
       quickReference: { ...g.quickReference },
     })),
     players: DEFAULT_PLAYERS.map((p) => ({ ...p })),
@@ -890,6 +1096,7 @@ export function createSampleDatabase(): ShelfDatabase {
     },
     users: SAMPLE_USERS.map((u) => ({ ...u, favoriteGameIds: [...u.favoriteGameIds] })),
     communityRatings: [],
+    communityPlayPhotos: [],
     comments: SAMPLE_COMMENTS.map((c) => ({ ...c })),
     reports: [],
     blocks: [],

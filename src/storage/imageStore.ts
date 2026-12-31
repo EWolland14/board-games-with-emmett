@@ -288,45 +288,103 @@ export async function deleteCoverRecord(gameId: string): Promise<void> {
   }
 }
 
-export async function savePlayPhotoBlob(blob: Blob): Promise<StoredPhotoRecord> {
-  const dataUrl = await resizeImageToDataUrl(blob, 960, 0.82);
+export async function savePlayPhotoBlob(blob: Blob): Promise<StoredPhotoRecord & { serverUrl?: string | null }> {
+  const dataUrl = await resizeImageToDataUrl(blob, 1200, 0.84);
+  const id = `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  let serverUrl: string | null = null;
+  try {
+    const resp = await fetch(`/api/table-photos/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { url?: string };
+      serverUrl = json.url ?? null;
+    }
+  } catch {
+    // Best-effort disk sync
+  }
+
   const record: StoredPhotoRecord = {
-    id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id,
     dataUrl,
     createdAt: new Date().toISOString(),
   };
 
-  const db = await openImageDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(PHOTOS_STORE, 'readwrite');
-    tx.objectStore(PHOTOS_STORE).put(record);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
-  return record;
+  try {
+    const db = await openImageDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PHOTOS_STORE, 'readwrite');
+      tx.objectStore(PHOTOS_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    if (!serverUrl) throw err;
+  }
+  return { ...record, serverUrl };
+}
+
+export async function deletePlayPhotoBlob(photoId: string): Promise<void> {
+  fetch(`/api/table-photos/${encodeURIComponent(photoId)}`, { method: 'DELETE' }).catch(() => {});
+  try {
+    const db = await openImageDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PHOTOS_STORE, 'readwrite');
+      tx.objectStore(PHOTOS_STORE).delete(photoId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function fetchServerTablePhotoManifest(): Promise<Record<string, string>> {
+  for (const endpoint of ['/api/table-photos', '/table-photos/manifest.json']) {
+    try {
+      const resp = await fetch(endpoint, { cache: 'no-cache' });
+      if (resp.ok) {
+        const data = (await resp.json()) as Record<string, string>;
+        if (data && typeof data === 'object') return data;
+      }
+    } catch {
+      // Try next fallback
+    }
+  }
+  return {};
 }
 
 export async function getAllPlayPhotos(): Promise<Record<string, string>> {
-  try {
-    const db = await openImageDb();
-    const map = await new Promise<Record<string, string>>((resolve, reject) => {
-      const tx = db.transaction(PHOTOS_STORE, 'readonly');
-      const req = tx.objectStore(PHOTOS_STORE).getAll();
-      req.onsuccess = () => {
-        const out: Record<string, string> = {};
-        for (const rec of req.result as StoredPhotoRecord[]) {
-          out[rec.id] = rec.dataUrl;
-        }
-        resolve(out);
-      };
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return map;
-  } catch {
-    return {};
-  }
+  const [serverManifest, idbMap] = await Promise.all([
+    fetchServerTablePhotoManifest(),
+    (async (): Promise<Record<string, string>> => {
+      try {
+        const db = await openImageDb();
+        const map = await new Promise<Record<string, string>>((resolve, reject) => {
+          const tx = db.transaction(PHOTOS_STORE, 'readonly');
+          const req = tx.objectStore(PHOTOS_STORE).getAll();
+          req.onsuccess = () => {
+            const out: Record<string, string> = {};
+            for (const rec of req.result as StoredPhotoRecord[]) {
+              out[rec.id] = rec.dataUrl;
+            }
+            resolve(out);
+          };
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return map;
+      } catch {
+        return {};
+      }
+    })(),
+  ]);
+
+  return { ...serverManifest, ...idbMap };
 }
 
 export async function clearAllCoverRecords(): Promise<void> {

@@ -1,8 +1,8 @@
 import type { ShelfDatabase } from '../types/models';
-import { createSampleDatabase } from '../data/sampleData';
+import { createSampleDatabase, DEFAULT_GAME_VIDEOS } from '../data/sampleData';
 
 export const STORAGE_KEY = 'emmetts_board_game_shelf_v1';
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const FAKE_USER_IDS = new Set(['user-maya', 'user-liam', 'user-chloe']);
 const FAKE_PLAYER_IDS = new Set(['player-maya', 'player-liam', 'player-chloe', 'player-sam']);
@@ -11,8 +11,8 @@ const FAKE_COMMENT_IDS = new Set(['msg-lounge-2']);
 
 /**
  * Loads the persisted ShelfDatabase from localStorage.
- * - v1/v2 -> v4: upgrades to Emmett's 13 real games with no fake profiles.
- * - v3 -> v4: preserves Emmett's games/covers/custom edits while stripping old fake profiles.
+ * - v1/v2 -> v5: upgrades to Emmett's 13 real games with verified Tutorial + Gameplay videos.
+ * - v3/v4 -> v5: preserves Emmett's games/covers/plays/edits while merging curated videos & communityPlayPhotos.
  */
 export function loadDatabase(): ShelfDatabase {
   try {
@@ -47,7 +47,7 @@ export function loadDatabase(): ShelfDatabase {
       parsed.activeUserId !== undefined ? parsed.activeUserId : fallback.activeUserId;
 
     // Non-destructively remove seeded fake profiles/plays from v3 while keeping Emmett's games & covers
-    if (prevVersion < SCHEMA_VERSION) {
+    if (prevVersion < 4) {
       users = users.filter((u) => !FAKE_USER_IDS.has(u.id));
       if (users.length === 0) users = fallback.users;
       players = players.filter((p) => !FAKE_PLAYER_IDS.has(p.id));
@@ -61,9 +61,24 @@ export function loadDatabase(): ShelfDatabase {
       }
     }
 
+    // Non-destructively attach curated Tutorial & Gameplay videos for v5
+    const games = parsed.games.map((g) => {
+      const curated = DEFAULT_GAME_VIDEOS[g.id];
+      if (!curated || prevVersion >= SCHEMA_VERSION) return g;
+      const existingLinks = Array.isArray(g.rulesLinks) ? g.rulesLinks : [];
+      const existingUrls = new Set(existingLinks.map((l) => l.url));
+      const existingIds = new Set(existingLinks.map((l) => l.id));
+      const missing = curated.filter(
+        (v) => !existingIds.has(v.id) && !existingUrls.has(v.url)
+      );
+      return missing.length > 0
+        ? { ...g, rulesLinks: [...existingLinks, ...missing] }
+        : g;
+    });
+
     const upgraded: ShelfDatabase = {
       schemaVersion: SCHEMA_VERSION,
-      games: parsed.games,
+      games,
       players,
       plays,
       filterPresets: Array.isArray(parsed.filterPresets)
@@ -78,6 +93,9 @@ export function loadDatabase(): ShelfDatabase {
       },
       users,
       communityRatings: [],
+      communityPlayPhotos: Array.isArray(parsed.communityPlayPhotos)
+        ? parsed.communityPlayPhotos
+        : [],
       comments,
       reports: Array.isArray(parsed.reports) ? parsed.reports : [],
       blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],

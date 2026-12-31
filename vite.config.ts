@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const COVERS_DIR = path.resolve(process.cwd(), 'public/covers');
 const GAMEPLAY_DIR = path.resolve(process.cwd(), 'public/gameplay');
+const TABLE_PHOTOS_DIR = path.resolve(process.cwd(), 'public/table-photos');
 
 function sanitizeGameId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -132,6 +133,7 @@ function localShelfApi(): Plugin {
 
     registerImageApi('/api/covers', COVERS_DIR, '/covers');
     registerImageApi('/api/gameplay', GAMEPLAY_DIR, '/gameplay');
+    registerImageApi('/api/table-photos', TABLE_PHOTOS_DIR, '/table-photos');
 
     // CORS proxy for BGG & remote cover URLs
     middlewares.use('/api/proxy', async (req, res) => {
@@ -191,7 +193,7 @@ export default defineConfig({
     open: false,
     watch: {
       // Saving uploaded images to public/ should not trigger full-page reloads
-      ignored: ['**/public/covers/**', '**/public/gameplay/**'],
+      ignored: ['**/public/covers/**', '**/public/gameplay/**', '**/public/table-photos/**'],
     },
   },
 });

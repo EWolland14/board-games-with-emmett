@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
+  Camera,
   ClipboardList,
   Clock,
   Edit3,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import type {
   ChatMessage,
+  CommunityPlayPhoto,
   Game,
   PlaySession,
   Player,
@@ -46,12 +48,21 @@ interface GameDetailViewProps {
   loungeRules: string;
   thumbSrc?: string;
   gameplaySrc?: string;
+  communityPlayPhotos: CommunityPlayPhoto[];
+  playPhotos: Record<string, string>;
   canManageLibrary: boolean;
   onBack: () => void;
   onEdit: (game: Game) => void;
   onUpdateGame: (updated: Game, newThumbUrl?: string | null) => void;
   onQuickUploadCover: (game: Game, file: File) => void;
   onUploadGameplayPhoto: (game: Game, file: File) => void;
+  onUploadCommunityPlayPhoto: (
+    game: Game,
+    file: File,
+    caption: string,
+    guestName?: string
+  ) => Promise<void>;
+  onDeleteCommunityPlayPhoto: (photo: CommunityPlayPhoto) => void;
   onDelete: (game: Game) => void;
   onQuickLogPlay: (gameId: string) => void;
   onDeletePlay: (play: PlaySession) => void;
@@ -84,12 +95,16 @@ export function GameDetailView({
   loungeRules,
   thumbSrc,
   gameplaySrc,
+  communityPlayPhotos,
+  playPhotos,
   canManageLibrary,
   onBack,
   onEdit,
   onUpdateGame,
   onQuickUploadCover,
   onUploadGameplayPhoto,
+  onUploadCommunityPlayPhoto,
+  onDeleteCommunityPlayPhoto,
   onDelete,
   onQuickLogPlay,
   onDeletePlay,
@@ -105,9 +120,50 @@ export function GameDetailView({
   const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const [refreshingCover, setRefreshingCover] = useState(false);
   const [coverNote, setCoverNote] = useState<string | null>(null);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
+  const [showPhotoComposer, setShowPhotoComposer] = useState(false);
+  const [pendingPlayFile, setPendingPlayFile] = useState<File | null>(null);
+  const [pendingPlayPreview, setPendingPlayPreview] = useState<string | null>(null);
+  const [photoCaption, setPhotoCaption] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [uploadingPlayPhoto, setUploadingPlayPhoto] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const gameplayFileRef = useRef<HTMLInputElement>(null);
+  const communityPhotoRef = useRef<HTMLInputElement>(null);
+
+  const gameCommunityPhotos = useMemo(
+    () =>
+      communityPlayPhotos
+        .filter((p) => p.gameId === game.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [communityPlayPhotos, game.id]
+  );
+
+  const handleSelectCommunityFile = (file: File | undefined) => {
+    if (!file) return;
+    setPendingPlayFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setPendingPlayPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+    setShowPhotoComposer(true);
+  };
+
+  const handleSubmitCommunityPhoto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingPlayFile) return;
+    setUploadingPlayPhoto(true);
+    try {
+      await onUploadCommunityPlayPhoto(game, pendingPlayFile, photoCaption.trim(), guestName.trim());
+      setPendingPlayFile(null);
+      setPendingPlayPreview(null);
+      setPhotoCaption('');
+      setShowPhotoComposer(false);
+    } finally {
+      setUploadingPlayPhoto(false);
+    }
+  };
 
   const selfPlayer = players.find((p) => p.isSelf) ?? players[0];
   const summary = useMemo(
@@ -400,14 +456,18 @@ export function GameDetailView({
               <button
                 type="button"
                 className="gameplay-photo-frame"
-                onClick={() => setLightboxOpen(true)}
+                onClick={() =>
+                  setLightboxImage({
+                    src: gameplaySrc,
+                    title: `${game.title} — Gameplay & Pieces`,
+                  })
+                }
                 aria-label={`View full-size gameplay and pieces photo for ${game.title}`}
               >
                 <img
                   src={gameplaySrc}
                   alt={`${game.title} gameplay setup and pieces`}
                   className="gameplay-photo-img"
-                  loading="lazy"
                 />
                 <span className="gameplay-zoom-pill">
                   <Maximize2 size={12} /> Inspect Pieces
@@ -425,6 +485,175 @@ export function GameDetailView({
                 }}
               >
                 No gameplay setup photo added yet.
+              </div>
+            )}
+          </section>
+
+          {/* COMMUNITY TABLE PHOTOS — ANYONE CAN UPLOAD PHOTOS OF THEM PLAYING */}
+          <section className="panel">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginBottom: 14,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <h2 className="panel-title" style={{ margin: 0 }}>
+                  <Camera size={17} color="var(--accent-primary)" />
+                  Photos of Us Playing ({gameCommunityPhotos.length})
+                </h2>
+                <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Played {game.title} at game night? Upload a photo of your table or group playing!
+                </p>
+              </div>
+              <div>
+                <input
+                  ref={communityPhotoRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    handleSelectCommunityFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => communityPhotoRef.current?.click()}
+                >
+                  <Camera size={14} /> Upload Play Photo
+                </button>
+              </div>
+            </div>
+
+            {showPhotoComposer && pendingPlayPreview && (
+              <form
+                onSubmit={handleSubmitCommunityPhoto}
+                className="community-photo-composer"
+              >
+                <img
+                  src={pendingPlayPreview}
+                  alt="Preview of your play photo"
+                  className="community-photo-preview"
+                />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {!currentUser && (
+                    <div className="field">
+                      <label className="field-label">Your Name (optional)</label>
+                      <input
+                        className="input"
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        placeholder="e.g. Alex (or leave blank for Guest)"
+                        maxLength={40}
+                      />
+                    </div>
+                  )}
+                  <div className="field">
+                    <label className="field-label">Caption (optional)</label>
+                    <input
+                      className="input"
+                      value={photoCaption}
+                      onChange={(e) => setPhotoCaption(e.target.value)}
+                      placeholder={`e.g. Epic ${game.title} finish on Friday night!`}
+                      maxLength={200}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setShowPhotoComposer(false);
+                        setPendingPlayFile(null);
+                        setPendingPlayPreview(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={uploadingPlayPhoto}
+                    >
+                      <Upload size={13} /> {uploadingPlayPhoto ? 'Uploading…' : 'Post Play Photo'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {gameCommunityPhotos.length === 0 ? (
+              <div
+                style={{
+                  padding: '22px 16px',
+                  textAlign: 'center',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px dashed var(--border-strong)',
+                  color: 'var(--text-muted)',
+                  fontSize: 13.5,
+                }}
+              >
+                No player table photos shared for {game.title} yet. Tap “Upload Play Photo” to share the first one!
+              </div>
+            ) : (
+              <div className="community-photo-grid">
+                {gameCommunityPhotos.map((photo) => {
+                  const imgSrc = playPhotos[photo.id] || photo.serverUrl || '';
+                  if (!imgSrc) return null;
+                  const canDelete =
+                    canManageLibrary ||
+                    (currentUser !== null && photo.userId === currentUser.id);
+                  return (
+                    <figure key={photo.id} className="community-photo-card">
+                      <button
+                        type="button"
+                        className="community-photo-thumb-btn"
+                        onClick={() =>
+                          setLightboxImage({
+                            src: imgSrc,
+                            title: `${game.title} — Played by ${photo.authorName}`,
+                            subtitle: photo.caption || undefined,
+                          })
+                        }
+                        aria-label={`View play photo by ${photo.authorName}`}
+                      >
+                        <img src={imgSrc} alt={photo.caption || `Playing ${game.title}`} loading="lazy" />
+                      </button>
+                      <figcaption className="community-photo-meta">
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+                            {photo.authorName}
+                          </div>
+                          {photo.caption && (
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                              {photo.caption}
+                            </div>
+                          )}
+                          <div className="font-mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {photo.createdAt.slice(0, 10)}
+                          </div>
+                        </div>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => onDeleteCommunityPlayPhoto(photo)}
+                            aria-label="Delete play photo"
+                            title="Delete play photo"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </figcaption>
+                    </figure>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -503,30 +732,37 @@ export function GameDetailView({
         </div>
       )}
 
-      {/* FULL-SCREEN LIGHTBOX FOR GAMEPLAY & PIECES */}
-      {lightboxOpen && gameplaySrc && (
+      {/* FULL-SCREEN LIGHTBOX FOR GAMEPLAY & COMMUNITY PLAY PHOTOS */}
+      {lightboxImage && (
         <div
           className="modal-backdrop lightbox-backdrop"
           role="dialog"
           aria-modal="true"
-          onClick={() => setLightboxOpen(false)}
+          onClick={() => setLightboxImage(null)}
         >
           <div className="lightbox-card" onClick={(e) => e.stopPropagation()}>
             <div className="lightbox-bar">
-              <span className="font-display" style={{ fontSize: 19, fontWeight: 700, color: '#f6ecd9' }}>
-                {game.title} — Gameplay &amp; Pieces
-              </span>
+              <div>
+                <div className="font-display" style={{ fontSize: 19, fontWeight: 700, color: '#f6ecd9' }}>
+                  {lightboxImage.title}
+                </div>
+                {lightboxImage.subtitle && (
+                  <div style={{ fontSize: 13, color: 'rgba(246, 236, 217, 0.8)' }}>
+                    {lightboxImage.subtitle}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setLightboxOpen(false)}
+                onClick={() => setLightboxImage(null)}
               >
                 <X size={15} /> Close
               </button>
             </div>
             <img
-              src={gameplaySrc}
-              alt={`${game.title} gameplay and pieces full view`}
+              src={lightboxImage.src}
+              alt={lightboxImage.title}
               className="lightbox-img"
             />
           </div>

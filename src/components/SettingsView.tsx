@@ -35,6 +35,7 @@ import { FIRESTORE_DATABASE_ID, isFirebaseConfigured } from '../firebase/config'
 interface SettingsViewProps {
   db: ShelfDatabase;
   currentUser: UserProfile | null;
+  isOwner: boolean;
   players: Player[];
   settings: AppSettings;
   blocks: UserBlock[];
@@ -79,6 +80,7 @@ const CSV_TARGET_FIELDS = [
 export function SettingsView({
   db,
   currentUser,
+  isOwner,
   players,
   settings,
   blocks,
@@ -352,34 +354,38 @@ export function SettingsView({
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
                 <Download size={14} /> Export CSV
               </button>
-              <input
-                ref={jsonInputRef}
-                type="file"
-                accept=".json,application/json"
-                style={{ display: 'none' }}
-                onChange={(e) => handleJsonFile(e.target.files?.[0])}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => jsonInputRef.current?.click()}
-              >
-                <Upload size={14} /> Import JSON
-              </button>
-              <input
-                ref={csvInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                style={{ display: 'none' }}
-                onChange={(e) => handleCsvFile(e.target.files?.[0])}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => csvInputRef.current?.click()}
-              >
-                <Upload size={14} /> Import CSV (with Column Map)
-              </button>
+              {isOwner && (
+                <>
+                  <input
+                    ref={jsonInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleJsonFile(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => jsonInputRef.current?.click()}
+                  >
+                    <Upload size={14} /> Import JSON
+                  </button>
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleCsvFile(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => csvInputRef.current?.click()}
+                  >
+                    <Upload size={14} /> Import CSV (with Column Map)
+                  </button>
+                </>
+              )}
             </div>
 
             {importMessage && (
@@ -438,7 +444,8 @@ export function SettingsView({
             )}
           </section>
 
-          {/* BULK COVER IMAGE FETCHER */}
+          {/* BULK COVER IMAGE FETCHER (OWNER ONLY) */}
+          {isOwner && (
           <section className="panel">
             <h2 className="panel-title">
               <ImageIcon size={17} color="var(--accent-primary)" />
@@ -481,6 +488,7 @@ export function SettingsView({
               </div>
             )}
           </section>
+          )}
 
           {/* SAVED PLAYERS */}
           <section className="panel">
@@ -611,7 +619,8 @@ export function SettingsView({
             </p>
           </section>
 
-          {/* SHELF LOCATIONS */}
+          {/* SHELF LOCATIONS (OWNER ONLY) */}
+          {isOwner && (
           <section className="panel">
             <h2 className="panel-title">
               <MapPin size={17} color="var(--accent-primary)" />
@@ -647,8 +656,10 @@ export function SettingsView({
               ))}
             </div>
           </section>
+          )}
 
-          {/* SAVED TAGS */}
+          {/* SAVED TAGS (OWNER ONLY) */}
+          {isOwner && (
           <section className="panel">
             <h2 className="panel-title">
               <Tag size={17} color="var(--accent-primary)" />
@@ -684,6 +695,7 @@ export function SettingsView({
               ))}
             </div>
           </section>
+          )}
 
           {/* BLOCKED USERS & ACCOUNT PRIVACY */}
           <section className="panel">
@@ -726,13 +738,15 @@ export function SettingsView({
                   <Trash2 size={14} /> Delete My Account & All Content
                 </button>
               )}
-              <button
-                type="button"
-                className="btn btn-danger-soft btn-sm"
-                onClick={onRequestResetSampleData}
-              >
-                <RotateCcw size={14} /> Reset to Sample Data
-              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="btn btn-danger-soft btn-sm"
+                  onClick={onRequestResetSampleData}
+                >
+                  <RotateCcw size={14} /> Reset to Sample Data
+                </button>
+              )}
             </div>
           </section>
         </div>

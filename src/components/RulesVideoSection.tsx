@@ -228,6 +228,94 @@ export function RulesVideoSection({
         </form>
       )}
 
+      {/* INLINE YOUTUBE VIDEO EMBEDS */}
+      {youtubeLinks.length > 0 && (
+        <div style={{ marginBottom: 18 }}>
+          <div
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 10,
+            }}
+          >
+            <Video size={14} />
+            Tutorial &amp; Gameplay Videos ({youtubeLinks.length})
+          </div>
+          <div className="video-grid">
+            {youtubeLinks.map((link) => {
+              const ytId = extractYouTubeId(link.url)!;
+              const isPlaying = Boolean(playingVideoIds[link.id]);
+              return (
+                <div key={link.id} className="video-card">
+                  <div className="video-frame">
+                    {isPlaying ? (
+                      <iframe
+                        src={`${getYouTubeEmbedUrl(ytId)}?autoplay=1`}
+                        title={link.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="video-poster-btn"
+                        onClick={() =>
+                          setPlayingVideoIds((p) => ({ ...p, [link.id]: true }))
+                        }
+                        aria-label={`Play ${link.title}`}
+                      >
+                        <img
+                          src={link.thumbnailUrl || getYouTubeThumbnail(ytId)}
+                          alt={link.title}
+                          loading="lazy"
+                        />
+                        <span className="video-play-pill">
+                          <Play size={20} fill="currentColor" />
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="video-card-footer">
+                    <div style={{ minWidth: 0 }}>
+                      <span
+                        className={`tag-pill ${
+                          link.label.toLowerCase() === 'tutorial' ? 'accent' : 'amber'
+                        }`}
+                        style={{ marginRight: 6 }}
+                      >
+                        {link.label}
+                      </span>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: 13, fontWeight: 600 }}
+                      >
+                        {link.title}
+                      </a>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        onClick={() => removeLink(link.id)}
+                        aria-label="Remove video"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* HOW TO TEACH IN 5 MINUTES + QUICK REFERENCE */}
       {editingNotes ? (
         <div
@@ -408,89 +496,6 @@ export function RulesVideoSection({
               )}
             </div>
           ))}
-        </div>
-      )}
-
-      {/* INLINE YOUTUBE VIDEO EMBEDS */}
-      {youtubeLinks.length > 0 && (
-        <div>
-          <div
-            style={{
-              fontSize: 12.5,
-              fontWeight: 600,
-              color: 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              marginBottom: 10,
-            }}
-          >
-            <Video size={14} />
-            Embedded Video Tutorials & Gameplay ({youtubeLinks.length})
-          </div>
-          <div className="video-grid">
-            {youtubeLinks.map((link) => {
-              const ytId = extractYouTubeId(link.url)!;
-              const isPlaying = Boolean(playingVideoIds[link.id]);
-              return (
-                <div key={link.id} className="video-card">
-                  <div className="video-frame">
-                    {isPlaying ? (
-                      <iframe
-                        src={`${getYouTubeEmbedUrl(ytId)}?autoplay=1`}
-                        title={link.title}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="video-poster-btn"
-                        onClick={() =>
-                          setPlayingVideoIds((p) => ({ ...p, [link.id]: true }))
-                        }
-                        aria-label={`Play ${link.title}`}
-                      >
-                        <img
-                          src={link.thumbnailUrl || getYouTubeThumbnail(ytId)}
-                          alt={link.title}
-                          loading="lazy"
-                        />
-                        <span className="video-play-pill">
-                          <Play size={20} fill="currentColor" />
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                  <div className="video-card-footer">
-                    <div style={{ minWidth: 0 }}>
-                      <span className="tag-pill amber" style={{ marginRight: 6 }}>
-                        {link.label}
-                      </span>
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ fontSize: 13, fontWeight: 600 }}
-                      >
-                        {link.title}
-                      </a>
-                    </div>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon"
-                        onClick={() => removeLink(link.id)}
-                        aria-label="Remove video"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
 

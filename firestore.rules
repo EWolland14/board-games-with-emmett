@@ -165,5 +165,16 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isOwner();
     }
+
+    // 10. Community Play Photos (`table_photos`)
+    // Everyone can view; verified members & owner can share photos of them playing;
+    // uploader or owner can delete. Official box covers on `games` remain strictly owner-only.
+    match /table_photos/{photoId} {
+      allow read: if true;
+      allow create: if isVerifiedMember()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.caption.size() <= 300;
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isOwner());
+    }
   }
 }

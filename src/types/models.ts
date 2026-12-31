@@ -150,6 +150,17 @@ export interface PlaySession {
   updatedAt: string;
 }
 
+/** Community-uploaded snapshot of players actually playing a game on the table. */
+export interface CommunityPlayPhoto {
+  id: string;
+  gameId: string;
+  userId: string | null;
+  authorName: string;
+  caption: string;
+  createdAt: string;
+  serverUrl?: string | null;
+}
+
 /* ==========================================================================
    Shared Community / Firestore (`emmettboardgames-db`) Collections
    ========================================================================== */
@@ -318,6 +329,7 @@ export interface ShelfDatabase {
   // Shared community collections
   users: UserProfile[];
   communityRatings: CommunityRating[];
+  communityPlayPhotos: CommunityPlayPhoto[];
   comments: ChatMessage[];
   reports: ModerationReport[];
   blocks: UserBlock[];

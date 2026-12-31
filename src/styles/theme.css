@@ -2830,3 +2830,430 @@ body {
   border-radius: 10px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
 }
+
+
+/* ==========================================================================
+   Community Play Photos ("Photos of Us Playing")
+   ========================================================================== */
+
+.community-photo-composer {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  align-items: flex-start;
+}
+
+.community-photo-preview {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.community-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.community-photo-card {
+  margin: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  display: flex;
+  flex-direction: column;
+}
+
+.community-photo-thumb-btn {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: none;
+  background: #1a120c;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.community-photo-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.community-photo-thumb-btn:hover img {
+  transform: scale(1.03);
+}
+
+.community-photo-meta {
+  padding: 10px 11px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+
+/* ==========================================================================
+   Comprehensive Mobile & Tablet Compatibility
+   ========================================================================== */
+
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* On touch devices where hover doesn't exist, keep owner cover button subtly accessible */
+@media (hover: none) {
+  .cover-upload-pill {
+    opacity: 0.92;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Avoid iOS Safari fixed-background zoom glitch */
+  body,
+  [data-theme='dark'] body {
+    background-attachment: scroll;
+    background-size: auto, auto, 280px 280px;
+  }
+
+  /* Clean two-row sticky header on phones: Row 1 = Brand + Actions, Row 2 = Full-width Tabs */
+  .topbar-inner {
+    height: auto;
+    padding: 8px 12px 0;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .topbar-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .topbar-brand-text {
+    display: inline;
+    font-size: 13.5px;
+    letter-spacing: 0.03em;
+  }
+
+  .topbar-actions {
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  .topbar-add-label {
+    display: none;
+  }
+
+  .topbar-add-btn {
+    padding: 7px 9px;
+  }
+
+  .topbar-user-btn {
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+
+  .topbar-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    height: 44px;
+    margin: 2px -12px 0;
+    padding: 0 6px;
+    justify-content: space-around;
+    border-top: 1px solid rgba(212, 163, 81, 0.22);
+    scrollbar-width: none;
+  }
+
+  .topbar-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
+  .tab-count {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .minimal-main {
+    padding: 14px 12px calc(36px + env(safe-area-inset-bottom));
+  }
+
+  /* Responsive Shelf Toolbar */
+  .toolbar {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .search-wrap {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .toolbar .select {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    min-height: 38px;
+    font-size: 13px !important;
+  }
+
+  .toolbar .btn,
+  .toolbar .segmented {
+    min-height: 38px;
+  }
+
+  .table-caption {
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+
+  /* 2-Column Tactile Shelf Grid on Phones */
+  .minimal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    row-gap: 20px;
+  }
+
+  .tabletop-card {
+    padding: 6px;
+    border-radius: 13px;
+    border-width: 2px;
+  }
+
+  .tabletop-card:hover {
+    transform: none;
+  }
+
+  .tabletop-card .card-corner {
+    width: 10px;
+    height: 10px;
+  }
+
+  .card-crest {
+    width: 20px;
+    height: 20px;
+    top: -9px;
+    font-size: 10px;
+  }
+
+  .tabletop-frame,
+  .tabletop-frame:has(.cover-img),
+  .tabletop-frame:has(.cover-placeholder) {
+    height: 154px;
+    margin: 5px 5px 0;
+    padding: 8px;
+  }
+
+  .tabletop-card .game-card-body {
+    padding: 9px 8px 10px;
+    gap: 6px;
+  }
+
+  .tabletop-card .game-card-title {
+    font-size: 15.5px;
+    line-height: 1.18;
+  }
+
+  .game-card-meta {
+    font-size: 11px;
+  }
+
+  .game-card-specs {
+    gap: 6px;
+    padding-top: 6px;
+    font-size: 11px;
+  }
+
+  .cover-placeholder-title {
+    font-size: 15px;
+  }
+
+  .cover-upload-pill {
+    padding: 4px 7px;
+    font-size: 10px;
+    top: 5px;
+    right: 5px;
+  }
+
+  /* Game Detail View Mobile */
+  .detail-hero {
+    padding: 15px;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .detail-hero .page-title {
+    font-size: 24px !important;
+  }
+
+  .themed-detail-hero .detail-cover-frame:has(.cover-img) {
+    min-height: 180px;
+    max-height: 300px;
+    padding: 10px;
+  }
+
+  .themed-detail-hero .detail-cover-frame:has(.cover-img) .cover-img {
+    max-height: 280px;
+  }
+
+  .detail-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .subtabs {
+    padding: 3px;
+    gap: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .subtabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .subtab-btn {
+    flex: 1 0 auto;
+    padding: 7px 7px;
+    font-size: 11.5px;
+    text-align: center;
+  }
+
+  .panel {
+    padding: 15px;
+  }
+
+  .gameplay-photo-frame {
+    padding: 8px;
+  }
+
+  .gameplay-photo-img {
+    max-height: 270px;
+  }
+
+  .gameplay-zoom-pill {
+    bottom: 12px;
+    right: 12px;
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+
+  .community-photo-composer {
+    flex-direction: column;
+  }
+
+  .community-photo-preview {
+    width: 100%;
+    height: 180px;
+  }
+
+  .community-photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .video-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .kv-list {
+    grid-template-columns: 104px 1fr;
+    font-size: 13px;
+  }
+
+  /* Play Log, Stats, Chat & Modals on Mobile */
+  .page-header {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .timer-box {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .chat-msg.is-reply {
+    margin-left: 14px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-height: 92dvh;
+    border-radius: 16px 16px 10px 10px;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-body {
+    padding: 15px 16px;
+  }
+
+  .modal-footer {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+
+  .lightbox-backdrop {
+    padding: 12px;
+    align-items: center;
+  }
+
+  .lightbox-bar {
+    flex-wrap: wrap;
+  }
+
+  .lightbox-img {
+    max-height: 76dvh;
+  }
+
+  .toast {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    justify-content: center;
+  }
+}
+
+/* Ultra-narrow phones (< 350px) fall back to crisp single-column shelf */
+@media (max-width: 350px) {
+  .minimal-grid,
+  .community-photo-grid {
+    grid-template-columns: 1fr;
+  }
+}

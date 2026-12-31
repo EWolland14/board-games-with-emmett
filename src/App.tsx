@@ -16,6 +16,7 @@ import type {
   AppSettings,
   AuditLogEntry,
   ChatMessage,
+  CommunityPlayPhoto,
   Game,
   ModerationReport,
   PlaySession,
@@ -27,12 +28,14 @@ import { loadDatabase, saveDatabase } from './storage/localStore';
 import {
   clearAllCoverRecords,
   deleteCoverRecord,
+  deletePlayPhotoBlob,
   getAllCoverThumbnails,
   getAllGameplayPhotos,
   getAllPlayPhotos,
   isSupportedImageFile,
   saveCoverBlob,
   saveGameplayBlob,
+  savePlayPhotoBlob,
 } from './storage/imageStore';
 import { createSampleDatabase } from './data/sampleData';
 import { LibraryView } from './components/LibraryView';
@@ -289,6 +292,59 @@ export function App() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save gameplay photo.');
     }
+  };
+
+  /** Anyone (owner, member, or guest) can upload a photo of them playing a game. */
+  const handleUploadCommunityPlayPhoto = async (
+    game: Game,
+    file: File,
+    caption: string,
+    guestName?: string
+  ) => {
+    if (!isSupportedImageFile(file)) {
+      showToast('Unsupported file type. Use PNG, JPG, WebP, GIF, or AVIF.');
+      return;
+    }
+    try {
+      const saved = await savePlayPhotoBlob(file);
+      const authorName = currentUser
+        ? `@${currentUser.username}`
+        : guestName?.trim() || 'Guest Player';
+      const entry: CommunityPlayPhoto = {
+        id: saved.id,
+        gameId: game.id,
+        userId: currentUser?.id ?? null,
+        authorName,
+        caption,
+        createdAt: saved.createdAt,
+        serverUrl: saved.serverUrl ?? null,
+      };
+      setPlayPhotos((prev) => ({ ...prev, [saved.id]: saved.dataUrl }));
+      setDb((prev) => ({
+        ...prev,
+        communityPlayPhotos: [entry, ...(prev.communityPlayPhotos ?? [])],
+      }));
+      showToast(`Shared play photo for "${game.title}"!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not save play photo.');
+    }
+  };
+
+  const handleDeleteCommunityPlayPhoto = async (photo: CommunityPlayPhoto) => {
+    const canDelete =
+      isOwner || (currentUser !== null && photo.userId === currentUser.id);
+    if (!canDelete) return;
+    await deletePlayPhotoBlob(photo.id);
+    setPlayPhotos((prev) => {
+      const next = { ...prev };
+      delete next[photo.id];
+      return next;
+    });
+    setDb((prev) => ({
+      ...prev,
+      communityPlayPhotos: (prev.communityPlayPhotos ?? []).filter((p) => p.id !== photo.id),
+    }));
+    showToast('Removed play photo');
   };
 
   const handleModalCoverPersisted = (
@@ -635,14 +691,18 @@ export function App() {
 
           <div className="topbar-actions">
             {isOwner && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={openAddModal}>
-                <Plus size={14} /> Add Game
+              <button
+                type="button"
+                className="btn btn-primary btn-sm topbar-add-btn"
+                onClick={openAddModal}
+              >
+                <Plus size={14} /> <span className="topbar-add-label">Add Game</span>
               </button>
             )}
 
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm topbar-user-btn"
               onClick={() => setAuthOpen(true)}
               title="Account & Sign In"
             >
@@ -700,12 +760,16 @@ export function App() {
             loungeRules={db.settings.loungeRules}
             thumbSrc={thumbs[selectedGame.id]}
             gameplaySrc={gameplayPhotos[selectedGame.id]}
+            communityPlayPhotos={db.communityPlayPhotos ?? []}
+            playPhotos={playPhotos}
             canManageLibrary={isOwner}
             onBack={() => setActivePage('library')}
             onEdit={openEditModal}
             onUpdateGame={handleInlineUpdateGame}
             onQuickUploadCover={handleQuickUploadCover}
             onUploadGameplayPhoto={handleUploadGameplayPhoto}
+            onUploadCommunityPlayPhoto={handleUploadCommunityPlayPhoto}
+            onDeleteCommunityPlayPhoto={handleDeleteCommunityPlayPhoto}
             onDelete={(g) => setPendingDeleteGame(g)}
             onQuickLogPlay={(gid) => {
               setLogPlayGameId(gid);
@@ -873,6 +937,7 @@ export function App() {
           <SettingsView
             db={db}
             currentUser={currentUser}
+            isOwner={isOwner}
             players={db.players}
             settings={db.settings}
             blocks={db.blocks}
