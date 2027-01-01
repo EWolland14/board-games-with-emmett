@@ -50,17 +50,53 @@ function readRequestBody(req: any, maxBytes = 15 * 1024 * 1024): Promise<string>
   });
 }
 
+const STATIC_MIME: Record<string, string> = {
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.json': 'application/json; charset=utf-8',
+};
+
 /**
  * Local Vite middleware providing:
  *  - `/api/proxy?url=...` for CORS-free BGG & remote cover downloads
- *  - `/api/covers` & `/api/covers/:gameId` to persist uploaded covers directly to `public/covers/`
- *    so covers survive reloads, browser switches, and Cloud Run deploys!
+ *  - `/api/covers`, `/api/gameplay`, `/api/table-photos` to persist images directly to `public/`
+ *  - Direct disk serving for `/covers/*`, `/gameplay/*`, `/table-photos/*` so newly saved
+ *    images load immediately even though `public/*` is excluded from Vite's reload watcher.
  */
 function localShelfApi(): Plugin {
   const attachApi = (middlewares: {
     use: (path: string, handler: (req: any, res: any, next: () => void) => Promise<void>) => void;
   }) => {
     const registerImageApi = (route: string, dir: string, urlPrefix: string) => {
+      // Serve files directly from disk so runtime-added images never hit Vite's SPA fallback
+      middlewares.use(urlPrefix, async (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          next();
+          return;
+        }
+        try {
+          const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+          const safeName = path.basename(decodeURIComponent(reqUrl.pathname));
+          if (!safeName || safeName === '/' || safeName === '.') {
+            next();
+            return;
+          }
+          const filePath = path.join(dir, safeName);
+          const buf = await fs.readFile(filePath);
+          const ext = path.extname(safeName).toLowerCase();
+          res.statusCode = 200;
+          res.setHeader('Content-Type', STATIC_MIME[ext] || 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(req.method === 'HEAD' ? undefined : buf);
+        } catch {
+          next();
+        }
+      });
+
       middlewares.use(route, async (req, res, next) => {
         try {
           const reqUrl = new URL(req.url ?? '/', 'http://localhost');
