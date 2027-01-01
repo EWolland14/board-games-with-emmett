@@ -161,6 +161,28 @@ export interface CommunityPlayPhoto {
   serverUrl?: string | null;
 }
 
+/** Game Night Poll inside the Lounge so friends can vote on what hits the table next. */
+export interface GameNightPoll {
+  id: string;
+  title: string;
+  note: string;
+  createdByUserId: string;
+  createdByName: string;
+  gameIds: string[];
+  /** Map of userId -> gameId voted for (1 vote per member, changeable anytime while open). */
+  votes: Record<string, string>;
+  closed: boolean;
+  createdAt: string;
+}
+
+/** "Want to Play" interest marker — lets friends signal excitement without ratings. */
+export interface WantToPlayEntry {
+  id: string; // `${userId}_${gameId}`
+  userId: string;
+  gameId: string;
+  createdAt: string;
+}
+
 /* ==========================================================================
    Shared Community / Firestore (`emmettboardgames-db`) Collections
    ========================================================================== */
@@ -330,6 +352,8 @@ export interface ShelfDatabase {
   users: UserProfile[];
   communityRatings: CommunityRating[];
   communityPlayPhotos: CommunityPlayPhoto[];
+  polls: GameNightPoll[];
+  wantToPlay: WantToPlayEntry[];
   comments: ChatMessage[];
   reports: ModerationReport[];
   blocks: UserBlock[];

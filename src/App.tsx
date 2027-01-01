@@ -18,11 +18,13 @@ import type {
   ChatMessage,
   CommunityPlayPhoto,
   Game,
+  GameNightPoll,
   ModerationReport,
   PlaySession,
   Player,
   ReportStatus,
   ShelfDatabase,
+  WantToPlayEntry,
 } from './types/models';
 import { loadDatabase, saveAuthSession, saveDatabase } from './storage/localStore';
 import {
@@ -30,6 +32,19 @@ import {
   signOutFirebase,
   subscribeToFirebaseAuth,
 } from './firebase/authService';
+import {
+  cloudDeletePlay,
+  cloudDeletePoll,
+  cloudDeleteTablePhoto,
+  cloudSaveTablePhoto,
+  cloudSetWantToPlay,
+  cloudUpsertComment,
+  cloudUpsertPlay,
+  cloudUpsertPoll,
+  cloudUpsertUser,
+  cloudVotePoll,
+  subscribeLiveCloudSync,
+} from './firebase/syncService';
 import {
   clearAllCoverRecords,
   deleteCoverRecord,
@@ -54,6 +69,8 @@ import { ModerationView } from './components/ModerationView';
 import { SettingsView } from './components/SettingsView';
 import { AuthModal } from './components/AuthModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { TonightPickerModal } from './components/TonightPickerModal';
+import { LoungePollSection } from './components/LoungePollSection';
 
 export function App() {
   const [db, setDb] = useState<ShelfDatabase>(() => loadDatabase());
@@ -70,6 +87,11 @@ export function App() {
   // Modals
   const [formOpen, setFormOpen] = useState(false);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
+  const [tonightPickerOpen, setTonightPickerOpen] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<{
+    state: 'offline' | 'connecting' | 'live' | 'error';
+    detail?: string;
+  }>({ state: 'offline', detail: 'Local browser storage' });
   const [authOpen, setAuthOpen] = useState<boolean>(() => {
     if (db.activeUserId) return false;
     try {
@@ -116,6 +138,7 @@ export function App() {
       if (!fbUser) return;
       setDb((prev) => {
         const profile = firebaseUserToProfile(fbUser, prev.users);
+        cloudUpsertUser(profile);
         const exists = prev.users.some((u) => u.id === profile.id);
         const nextUsers = exists
           ? prev.users.map((u) => (u.id === profile.id ? profile : u))
@@ -129,6 +152,33 @@ export function App() {
     return unsub;
   }, []);
 
+  // Live Multi-Device Firestore Sync (auto-activates when VITE_FIREBASE_* keys are configured)
+  useEffect(() => {
+    return subscribeLiveCloudSync({
+      onStatusChange: (state, detail) => setCloudSyncStatus({ state, detail }),
+      onUsers: (cloudUsers) =>
+        setDb((prev) => {
+          const byId = new Map(prev.users.map((u) => [u.id, u]));
+          for (const u of cloudUsers) byId.set(u.id, u);
+          return { ...prev, users: Array.from(byId.values()) };
+        }),
+      onComments: (cloudComments) =>
+        setDb((prev) => ({ ...prev, comments: cloudComments })),
+      onPolls: (cloudPolls) =>
+        setDb((prev) => ({ ...prev, polls: cloudPolls })),
+      onWantToPlay: (cloudWants) =>
+        setDb((prev) => ({ ...prev, wantToPlay: cloudWants })),
+      onTablePhotos: (cloudPhotos, inlineMap) => {
+        if (Object.keys(inlineMap).length > 0) {
+          setPlayPhotos((prev) => ({ ...prev, ...inlineMap }));
+        }
+        setDb((prev) => ({ ...prev, communityPlayPhotos: cloudPhotos }));
+      },
+      onPlays: (cloudPlays) =>
+        setDb((prev) => ({ ...prev, plays: cloudPlays })),
+    });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -137,6 +187,7 @@ export function App() {
         else if (pendingDeletePlayer) setPendingDeletePlayer(null);
         else if (pendingResetData) setPendingResetData(false);
         else if (pendingDeleteAccount) setPendingDeleteAccount(false);
+        else if (tonightPickerOpen) setTonightPickerOpen(false);
         else if (authOpen) setAuthOpen(false);
         else if (formOpen) setFormOpen(false);
       }
@@ -149,6 +200,7 @@ export function App() {
     pendingDeletePlayer,
     pendingResetData,
     pendingDeleteAccount,
+    tonightPickerOpen,
     authOpen,
     formOpen,
   ]);
@@ -356,6 +408,7 @@ export function App() {
         ...prev,
         communityPlayPhotos: [entry, ...(prev.communityPlayPhotos ?? [])],
       }));
+      cloudSaveTablePhoto(entry, saved.dataUrl);
       showToast(`Shared play photo for "${game.title}"!`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save play photo.');
@@ -367,6 +420,7 @@ export function App() {
       isOwner || (currentUser !== null && photo.userId === currentUser.id);
     if (!canDelete) return;
     await deletePlayPhotoBlob(photo.id);
+    cloudDeleteTablePhoto(photo.id);
     setPlayPhotos((prev) => {
       const next = { ...prev };
       delete next[photo.id];
@@ -377,6 +431,91 @@ export function App() {
       communityPlayPhotos: (prev.communityPlayPhotos ?? []).filter((p) => p.id !== photo.id),
     }));
     showToast('Removed play photo');
+  };
+
+  /* ---------- Want to Play Tagging ---------- */
+  const handleToggleWantToPlay = (gameId: string) => {
+    if (!currentUser) {
+      setAuthOpen(true);
+      return;
+    }
+    const entryId = `${currentUser.id}_${gameId}`;
+    const existing = (db.wantToPlay ?? []).find((w) => w.id === entryId);
+    if (existing) {
+      setDb((prev) => ({
+        ...prev,
+        wantToPlay: (prev.wantToPlay ?? []).filter((w) => w.id !== entryId),
+      }));
+      cloudSetWantToPlay(existing, false);
+      showToast('Removed from Want to Play');
+    } else {
+      const entry: WantToPlayEntry = {
+        id: entryId,
+        userId: currentUser.id,
+        gameId,
+        createdAt: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        wantToPlay: [entry, ...(prev.wantToPlay ?? [])],
+      }));
+      cloudSetWantToPlay(entry, true);
+      showToast('Marked as Want to Play!');
+    }
+  };
+
+  /* ---------- Game Night Polls ---------- */
+  const handleCreatePoll = (payload: { title: string; note: string; gameIds: string[] }) => {
+    if (!currentUser) return;
+    const poll: GameNightPoll = {
+      id: `poll-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: payload.title,
+      note: payload.note,
+      createdByUserId: currentUser.id,
+      createdByName: `@${currentUser.username}`,
+      gameIds: payload.gameIds,
+      votes: {},
+      closed: false,
+      createdAt: new Date().toISOString(),
+    };
+    setDb((prev) => ({ ...prev, polls: [poll, ...(prev.polls ?? [])] }));
+    cloudUpsertPoll(poll);
+    showToast(`Created poll "${poll.title}"`);
+  };
+
+  const handleVotePoll = (pollId: string, gameId: string) => {
+    if (!currentUser) return;
+    setDb((prev) => ({
+      ...prev,
+      polls: (prev.polls ?? []).map((p) =>
+        p.id === pollId && !p.closed
+          ? { ...p, votes: { ...(p.votes ?? {}), [currentUser.id]: gameId } }
+          : p
+      ),
+    }));
+    cloudVotePoll(pollId, currentUser.id, gameId);
+    showToast('Vote recorded!');
+  };
+
+  const handleToggleClosePoll = (pollId: string) => {
+    setDb((prev) => {
+      const next = (prev.polls ?? []).map((p) => {
+        if (p.id !== pollId) return p;
+        const updated = { ...p, closed: !p.closed };
+        cloudUpsertPoll(updated);
+        return updated;
+      });
+      return { ...prev, polls: next };
+    });
+  };
+
+  const handleDeletePoll = (pollId: string) => {
+    setDb((prev) => ({
+      ...prev,
+      polls: (prev.polls ?? []).filter((p) => p.id !== pollId),
+    }));
+    cloudDeletePoll(pollId);
+    showToast('Poll removed');
   };
 
   const handleModalCoverPersisted = (
@@ -436,6 +575,7 @@ export function App() {
     if (newPhotos && Object.keys(newPhotos).length > 0) {
       setPlayPhotos((prev) => ({ ...prev, ...newPhotos }));
     }
+    cloudUpsertPlay(play);
     showToast('Play session tracked!');
   };
 
@@ -443,6 +583,7 @@ export function App() {
     if (!pendingDeletePlay) return;
     const target = pendingDeletePlay;
     setPendingDeletePlay(null);
+    cloudDeletePlay(target.id);
     setDb((prev) => ({
       ...prev,
       plays: prev.plays.filter((p) => p.id !== target.id),
@@ -493,6 +634,7 @@ export function App() {
         reports: nextReports,
       };
     });
+    cloudUpsertComment(newMsg);
   };
 
   const handleEditMessage = (messageId: string, newBody: string) => {
@@ -788,12 +930,14 @@ export function App() {
           <LibraryView
             games={db.games}
             plays={db.plays}
+            wantToPlay={db.wantToPlay ?? []}
             thumbs={thumbs}
             viewMode={db.settings.defaultView}
             canManageLibrary={isOwner}
             onViewModeChange={(mode) => handleUpdateSettings({ defaultView: mode })}
             onSelectGame={openGameDetail}
             onAddGame={openAddModal}
+            onOpenTonightPicker={() => setTonightPickerOpen(true)}
             onQuickUploadCover={handleQuickUploadCover}
           />
         )}
@@ -811,6 +955,7 @@ export function App() {
             thumbSrc={thumbs[selectedGame.id]}
             gameplaySrc={gameplayPhotos[selectedGame.id]}
             communityPlayPhotos={db.communityPlayPhotos ?? []}
+            wantToPlay={db.wantToPlay ?? []}
             playPhotos={playPhotos}
             canManageLibrary={isOwner}
             onBack={() => setActivePage('library')}
@@ -820,6 +965,9 @@ export function App() {
             onUploadGameplayPhoto={handleUploadGameplayPhoto}
             onUploadCommunityPlayPhoto={handleUploadCommunityPlayPhoto}
             onDeleteCommunityPlayPhoto={handleDeleteCommunityPlayPhoto}
+            onToggleWantToPlay={handleToggleWantToPlay}
+            onSavePlayFromScorepad={(play) => handleSavePlay(play)}
+            onAddSavedPlayer={handleAddPlayer}
             onDelete={(g) => setPendingDeleteGame(g)}
             onQuickLogPlay={(gid) => {
               setLogPlayGameId(gid);
@@ -901,6 +1049,20 @@ export function App() {
                 </button>
               )}
             </div>
+
+            <LoungePollSection
+              polls={db.polls ?? []}
+              games={db.games}
+              users={db.users}
+              currentUser={currentUser}
+              isOwner={isOwner}
+              onCreatePoll={handleCreatePoll}
+              onVotePoll={handleVotePoll}
+              onToggleClosePoll={handleToggleClosePoll}
+              onDeletePoll={handleDeletePoll}
+              onSelectGame={openGameDetail}
+              onRequireAuth={() => setAuthOpen(true)}
+            />
 
             <ChatThreadSection
               threadId="global-lounge"
@@ -988,6 +1150,7 @@ export function App() {
             db={db}
             currentUser={currentUser}
             isOwner={isOwner}
+            cloudSyncStatus={cloudSyncStatus}
             players={db.players}
             settings={db.settings}
             blocks={db.blocks}
@@ -1025,6 +1188,16 @@ export function App() {
       </main>
 
       {/* MODALS */}
+      <TonightPickerModal
+        open={tonightPickerOpen}
+        games={db.games}
+        plays={db.plays}
+        wantToPlay={db.wantToPlay ?? []}
+        thumbs={thumbs}
+        onSelectGame={openGameDetail}
+        onClose={() => setTonightPickerOpen(false)}
+      />
+
       <GameFormModal
         open={formOpen}
         initialGame={editingGame}
@@ -1056,6 +1229,7 @@ export function App() {
         }}
         onRegisterLocalUser={(profile) => {
           saveAuthSession(profile.id);
+          cloudUpsertUser(profile);
           setDb((prev) => ({
             ...prev,
             users: [...prev.users, profile],
@@ -1066,6 +1240,7 @@ export function App() {
         }}
         onGoogleAuthSuccess={(profile) => {
           saveAuthSession(profile.id);
+          cloudUpsertUser(profile);
           setDb((prev) => {
             const exists = prev.users.some((u) => u.id === profile.id);
             const nextUsers = exists

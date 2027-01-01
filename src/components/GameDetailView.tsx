@@ -4,8 +4,10 @@ import {
   Camera,
   ClipboardList,
   Clock,
+  Dices,
   Edit3,
   ExternalLink,
+  Heart,
   Image as ImageIcon,
   Layers,
   Maximize2,
@@ -24,6 +26,7 @@ import type {
   Player,
   UserBlock,
   UserProfile,
+  WantToPlayEntry,
 } from '../types/models';
 import {
   formatPlayerCount,
@@ -36,6 +39,7 @@ import { getGameFrameTheme } from '../utils/cardFrames';
 import { CoverArt } from './CoverArt';
 import { RulesVideoSection } from './RulesVideoSection';
 import { ChatThreadSection } from './ChatThreadSection';
+import { TableToolkitModal } from './TableToolkitModal';
 
 interface GameDetailViewProps {
   game: Game;
@@ -49,6 +53,7 @@ interface GameDetailViewProps {
   thumbSrc?: string;
   gameplaySrc?: string;
   communityPlayPhotos: CommunityPlayPhoto[];
+  wantToPlay: WantToPlayEntry[];
   playPhotos: Record<string, string>;
   canManageLibrary: boolean;
   onBack: () => void;
@@ -63,6 +68,9 @@ interface GameDetailViewProps {
     guestName?: string
   ) => Promise<void>;
   onDeleteCommunityPlayPhoto: (photo: CommunityPlayPhoto) => void;
+  onToggleWantToPlay: (gameId: string) => void;
+  onSavePlayFromScorepad: (play: PlaySession) => void;
+  onAddSavedPlayer: (name: string, color: string) => void;
   onDelete: (game: Game) => void;
   onQuickLogPlay: (gameId: string) => void;
   onDeletePlay: (play: PlaySession) => void;
@@ -96,6 +104,7 @@ export function GameDetailView({
   thumbSrc,
   gameplaySrc,
   communityPlayPhotos,
+  wantToPlay,
   playPhotos,
   canManageLibrary,
   onBack,
@@ -105,6 +114,9 @@ export function GameDetailView({
   onUploadGameplayPhoto,
   onUploadCommunityPlayPhoto,
   onDeleteCommunityPlayPhoto,
+  onToggleWantToPlay,
+  onSavePlayFromScorepad,
+  onAddSavedPlayer,
   onDelete,
   onQuickLogPlay,
   onDeletePlay,
@@ -127,9 +139,19 @@ export function GameDetailView({
   const [photoCaption, setPhotoCaption] = useState('');
   const [guestName, setGuestName] = useState('');
   const [uploadingPlayPhoto, setUploadingPlayPhoto] = useState(false);
+  const [toolkitOpen, setToolkitOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const gameplayFileRef = useRef<HTMLInputElement>(null);
   const communityPhotoRef = useRef<HTMLInputElement>(null);
+
+  const gameWants = useMemo(
+    () => wantToPlay.filter((w) => w.gameId === game.id),
+    [wantToPlay, game.id]
+  );
+  const iWantToPlay = Boolean(
+    currentUser && gameWants.some((w) => w.userId === currentUser.id)
+  );
+  const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
   const gameCommunityPhotos = useMemo(
     () =>
@@ -230,6 +252,30 @@ export function GameDetailView({
         </button>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${iWantToPlay ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => {
+              if (!currentUser) {
+                onRequireAuth();
+                return;
+              }
+              onToggleWantToPlay(game.id);
+            }}
+            title="Mark that you want to play this game next"
+          >
+            <Heart size={14} fill={iWantToPlay ? 'currentColor' : 'none'} />
+            {iWantToPlay ? 'Want to Play' : 'Want to Play'}
+            {gameWants.length > 0 ? ` (${gameWants.length})` : ''}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setToolkitOpen(true)}
+            title="First-player picker, dice/coin & live scorepad"
+          >
+            <Dices size={14} /> Table Tools
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -376,6 +422,19 @@ export function GameDetailView({
               </span>
             ))}
           </div>
+
+          {gameWants.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12.5, color: 'var(--accent-amber)', fontWeight: 600 }}>
+              <Heart size={12} fill="currentColor" style={{ marginRight: 5, verticalAlign: '-1px' }} />
+              {gameWants
+                .map((w) => {
+                  const u = userMap.get(w.userId);
+                  return u ? `@${u.username}` : 'a member';
+                })
+                .join(', ')}{' '}
+              {gameWants.length === 1 ? 'wants' : 'want'} to play this next
+            </div>
+          )}
         </div>
       </section>
 
@@ -885,6 +944,15 @@ export function GameDetailView({
           onRequireAuth={onRequireAuth}
         />
       )}
+      {/* QUICK TABLE UTILITIES MODAL (FIRST PLAYER, DICE/COIN, LIVE SCOREPAD) */}
+      <TableToolkitModal
+        open={toolkitOpen}
+        game={game}
+        players={players}
+        onSavePlayFromScorepad={onSavePlayFromScorepad}
+        onAddSavedPlayer={onAddSavedPlayer}
+        onClose={() => setToolkitOpen(false)}
+      />
     </div>
   );
 }

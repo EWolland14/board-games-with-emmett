@@ -176,5 +176,35 @@ service cloud.firestore {
         && request.resource.data.caption.size() <= 300;
       allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isOwner());
     }
+
+    // 11. Game Night Polls (`polls`)
+    // Everyone can read; verified members & owner can create polls and cast votes;
+    // creator or owner can close/delete.
+    match /polls/{pollId} {
+      allow read: if true;
+      allow create: if isVerifiedMember()
+        && request.resource.data.createdByUserId == request.auth.uid
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.gameIds.size() >= 2
+        && request.resource.data.gameIds.size() <= 6;
+      allow update: if isVerifiedMember();
+      allow delete: if isSignedIn() && (resource.data.createdByUserId == request.auth.uid || isOwner());
+    }
+
+    // 12. Want to Play Markers (`want_to_play/${uid}_${gameId}`)
+    match /want_to_play/{entryId} {
+      allow read: if true;
+      allow create, delete: if isSignedIn()
+        && entryId == (request.auth.uid + '_' + request.resource.data.gameId)
+        || (isSignedIn() && resource != null && resource.data.userId == request.auth.uid);
+    }
+
+    // 13. Shared Play Sessions (`plays`)
+    match /plays/{playId} {
+      allow read: if true;
+      allow create: if isVerifiedMember();
+      allow update, delete: if isOwner();
+    }
   }
 }

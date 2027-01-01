@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties } from 'react';
-import { Clock, Layers, Upload, Users } from 'lucide-react';
+import { Clock, Heart, Layers, Upload, Users } from 'lucide-react';
 import type { Game } from '../types/models';
 import { formatPlayerCount, formatPlaytime } from '../utils/validation';
 import { getGameFrameTheme } from '../utils/cardFrames';
@@ -8,6 +8,7 @@ import { CoverArt } from './CoverArt';
 interface GameCardProps {
   game: Game;
   playCount?: number;
+  wantCount?: number;
   complexityRank?: number;
   thumbSrc?: string;
   viewMode: 'grid' | 'list';
@@ -19,6 +20,7 @@ interface GameCardProps {
 export function GameCard({
   game,
   playCount = 0,
+  wantCount = 0,
   complexityRank,
   thumbSrc,
   viewMode,
@@ -66,6 +68,12 @@ export function GameCard({
               {game.title}
             </span>
             {game.isCooperative && <span className="tag-pill coop">Co-op</span>}
+            {wantCount > 0 && (
+              <span className="tag-pill amber" title={`${wantCount} want to play`}>
+                <Heart size={10} fill="currentColor" style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                {wantCount}
+              </span>
+            )}
           </div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
             {[game.yearPublished, game.publisher].filter(Boolean).join(' · ')}
@@ -207,6 +215,16 @@ export function GameCard({
               <span className="spec-item" title="Complexity (1–5)">
                 <Layers size={13} />
                 {game.complexity.toFixed(1)}
+              </span>
+            )}
+            {wantCount > 0 && (
+              <span
+                className="spec-item"
+                style={{ color: 'var(--accent-amber)', fontWeight: 700 }}
+                title={`${wantCount} ${wantCount === 1 ? 'person wants' : 'people want'} to play`}
+              >
+                <Heart size={12} fill="currentColor" />
+                {wantCount}
               </span>
             )}
             {playCount > 0 && (

@@ -6,21 +6,24 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from 'lucide-react';
-import type { Game, PlaySession } from '../types/models';
+import type { Game, PlaySession, WantToPlayEntry } from '../types/models';
 import { getCompletedPlays } from '../utils/stats';
 import { GameCard } from './GameCard';
 
 interface LibraryViewProps {
   games: Game[];
   plays: PlaySession[];
+  wantToPlay: WantToPlayEntry[];
   thumbs: Record<string, string>;
   viewMode: 'grid' | 'list';
   canManageLibrary: boolean;
   onViewModeChange: (mode: 'grid' | 'list') => void;
   onSelectGame: (gameId: string) => void;
   onAddGame: () => void;
+  onOpenTonightPicker: () => void;
   onQuickUploadCover: (game: Game, file: File) => void;
 }
 
@@ -29,6 +32,7 @@ type SimpleSort =
   | 'playtimeMinutes'
   | 'complexityAsc'
   | 'complexityDesc'
+  | 'wantToPlay'
   | 'playCount';
 
 type ComplexityOption = 'all' | 'rankAsc' | 'rankDesc' | 'light' | 'medium' | 'heavy';
@@ -36,12 +40,14 @@ type ComplexityOption = 'all' | 'rankAsc' | 'rankDesc' | 'light' | 'medium' | 'h
 export function LibraryView({
   games,
   plays,
+  wantToPlay,
   thumbs,
   viewMode,
   canManageLibrary,
   onViewModeChange,
   onSelectGame,
   onAddGame,
+  onOpenTonightPicker,
   onQuickUploadCover,
 }: LibraryViewProps) {
   const [search, setSearch] = useState('');
@@ -51,6 +57,7 @@ export function LibraryView({
   const [minComplexity, setMinComplexity] = useState<number | null>(null);
   const [maxComplexity, setMaxComplexity] = useState<number | null>(null);
   const [coopOnly, setCoopOnly] = useState(false);
+  const [wantedOnly, setWantedOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'owned' | 'wishlist' | 'all'>('owned');
   const [selectedMechanic, setSelectedMechanic] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SimpleSort>('title');
@@ -63,6 +70,14 @@ export function LibraryView({
     }
     return map;
   }, [plays]);
+
+  const wantCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of wantToPlay) {
+      map.set(w.gameId, (map.get(w.gameId) ?? 0) + 1);
+    }
+    return map;
+  }, [wantToPlay]);
 
   const mechanicsList = useMemo(() => {
     const set = new Set<string>();
@@ -83,6 +98,7 @@ export function LibraryView({
       minComplexity !== null ||
       maxComplexity !== null ||
       coopOnly ||
+      wantedOnly ||
       statusFilter !== 'owned' ||
       selectedMechanic !== 'all'
   );
@@ -95,6 +111,7 @@ export function LibraryView({
     setMinComplexity(null);
     setMaxComplexity(null);
     setCoopOnly(false);
+    setWantedOnly(false);
     setStatusFilter('owned');
     setSelectedMechanic('all');
     if (sortBy === 'complexityAsc' || sortBy === 'complexityDesc') {
@@ -138,6 +155,7 @@ export function LibraryView({
         }
 
         if (coopOnly && !g.isCooperative) return false;
+        if (wantedOnly && (wantCounts.get(g.id) ?? 0) === 0) return false;
         if (selectedMechanic !== 'all' && !g.mechanics.includes(selectedMechanic)) return false;
 
         if (q) {
@@ -171,6 +189,8 @@ export function LibraryView({
             return (a.complexity ?? 99) - (b.complexity ?? 99) || a.title.localeCompare(b.title);
           case 'complexityDesc':
             return (b.complexity ?? 0) - (a.complexity ?? 0) || a.title.localeCompare(b.title);
+          case 'wantToPlay':
+            return (wantCounts.get(b.id) ?? 0) - (wantCounts.get(a.id) ?? 0) || a.title.localeCompare(b.title);
           case 'playCount':
             return (playCounts.get(b.id) ?? 0) - (playCounts.get(a.id) ?? 0);
           default:
@@ -186,10 +206,12 @@ export function LibraryView({
     minComplexity,
     maxComplexity,
     coopOnly,
+    wantedOnly,
     statusFilter,
     selectedMechanic,
     sortBy,
     playCounts,
+    wantCounts,
   ]);
 
   return (
@@ -303,8 +325,19 @@ export function LibraryView({
           <option value="playtimeMinutes">Shortest first</option>
           <option value="complexityAsc">Complexity: Lightest first</option>
           <option value="complexityDesc">Complexity: Heaviest first</option>
+          <option value="wantToPlay">Most wanted by group</option>
           <option value="playCount">Most played</option>
         </select>
+
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={onOpenTonightPicker}
+          title="Help pick a game for tonight"
+        >
+          <Sparkles size={14} />
+          Pick Tonight
+        </button>
 
         <button
           type="button"
@@ -399,6 +432,15 @@ export function LibraryView({
             <span>Co-op only</span>
           </label>
 
+          <label className="checkbox-row" style={{ padding: '6px 10px' }}>
+            <input
+              type="checkbox"
+              checked={wantedOnly}
+              onChange={(e) => setWantedOnly(e.target.checked)}
+            />
+            <span>Want to Play only</span>
+          </label>
+
           {wishlistCount > 0 && (
             <div className="segmented">
               <button
@@ -484,6 +526,7 @@ export function LibraryView({
               key={game.id}
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
+              wantCount={wantCounts.get(game.id) ?? 0}
               complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="grid"
@@ -500,6 +543,7 @@ export function LibraryView({
               key={game.id}
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
+              wantCount={wantCounts.get(game.id) ?? 0}
               complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="list"

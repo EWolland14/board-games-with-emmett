@@ -30,12 +30,13 @@ import {
   triggerFileDownload,
 } from '../utils/csvTools';
 import { fetchCoverForGame } from '../services/bggService';
-import { FIRESTORE_DATABASE_ID, isFirebaseConfigured } from '../firebase/config';
+import { FIRESTORE_DATABASE_ID } from '../firebase/config';
 
 interface SettingsViewProps {
   db: ShelfDatabase;
   currentUser: UserProfile | null;
   isOwner: boolean;
+  cloudSyncStatus: { state: 'offline' | 'connecting' | 'live' | 'error'; detail?: string };
   players: Player[];
   settings: AppSettings;
   blocks: UserBlock[];
@@ -81,6 +82,7 @@ export function SettingsView({
   db,
   currentUser,
   isOwner,
+  cloudSyncStatus,
   players,
   settings,
   blocks,
@@ -595,27 +597,34 @@ export function SettingsView({
             </div>
           </section>
 
-          {/* FIRESTORE CONNECTION INFO */}
+          {/* FIRESTORE LIVE MULTI-DEVICE SYNC STATUS */}
           <section className="panel">
             <h2 className="panel-title">
               <Database size={17} color="var(--accent-primary)" />
-              Firestore (`{FIRESTORE_DATABASE_ID}`)
+              Live Multi-Device Sync (`{FIRESTORE_DATABASE_ID}`)
             </h2>
-            <p style={{ margin: '0 0 8px', fontSize: 13.5, color: 'var(--text-secondary)' }}>
-              Status:{' '}
-              {isFirebaseConfigured() ? (
-                <strong style={{ color: 'var(--accent-primary)' }}>
-                  Connected via .env.local
-                </strong>
-              ) : (
-                <strong>Local Mode (ready to connect via .env.local)</strong>
-              )}
-            </p>
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)' }}>
-              Copy <code>.env.example</code> to <code>.env.local</code> with your Firebase Web
-              config, then deploy <code>firestore.rules</code> and{' '}
-              <code>firestore.indexes.json</code> to database{' '}
-              <code>{FIRESTORE_DATABASE_ID}</code>.
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span className={`sync-status-dot ${cloudSyncStatus.state}`} />
+              <strong style={{ fontSize: 13.5 }}>
+                {cloudSyncStatus.state === 'live'
+                  ? 'Live Cloud Sync Active'
+                  : cloudSyncStatus.state === 'connecting'
+                    ? 'Connecting to Firestore…'
+                    : cloudSyncStatus.state === 'error'
+                      ? 'Sync Warning (using local fallback)'
+                      : 'Local Mode (ready for Cloud Sync)'}
+              </strong>
+            </div>
+            {cloudSyncStatus.detail && (
+              <p style={{ margin: '0 0 8px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                {cloudSyncStatus.detail}
+              </p>
+            )}
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              When <code>VITE_FIREBASE_*</code> keys are set in <code>.env.local</code> or Cloud
+              Run <strong>Variables &amp; Secrets</strong>, Lounge chat, Game Night Polls, Want to
+              Play badges, Photos of Us Playing, Plays, and Google accounts sync live across every
+              device via Firestore <code>{FIRESTORE_DATABASE_ID}</code>.
             </p>
           </section>
 
