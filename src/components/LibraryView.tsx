@@ -31,7 +31,7 @@ type SimpleSort =
   | 'complexityDesc'
   | 'playCount';
 
-type ComplexityBand = 'all' | 'light' | 'medium' | 'heavy';
+type ComplexityOption = 'all' | 'rankAsc' | 'rankDesc' | 'light' | 'medium' | 'heavy';
 
 export function LibraryView({
   games,
@@ -47,7 +47,7 @@ export function LibraryView({
   const [search, setSearch] = useState('');
   const [playerCount, setPlayerCount] = useState<number | null>(null);
   const [maxTime, setMaxTime] = useState<number | null>(null);
-  const [complexityBand, setComplexityBand] = useState<ComplexityBand>('all');
+  const [complexityMode, setComplexityMode] = useState<ComplexityOption>('all');
   const [minComplexity, setMinComplexity] = useState<number | null>(null);
   const [maxComplexity, setMaxComplexity] = useState<number | null>(null);
   const [coopOnly, setCoopOnly] = useState(false);
@@ -79,7 +79,7 @@ export function LibraryView({
     search.trim() ||
       playerCount !== null ||
       maxTime !== null ||
-      complexityBand !== 'all' ||
+      complexityMode !== 'all' ||
       minComplexity !== null ||
       maxComplexity !== null ||
       coopOnly ||
@@ -91,13 +91,22 @@ export function LibraryView({
     setSearch('');
     setPlayerCount(null);
     setMaxTime(null);
-    setComplexityBand('all');
+    setComplexityMode('all');
     setMinComplexity(null);
     setMaxComplexity(null);
     setCoopOnly(false);
     setStatusFilter('owned');
     setSelectedMechanic('all');
+    if (sortBy === 'complexityAsc' || sortBy === 'complexityDesc') {
+      setSortBy('title');
+    }
   };
+
+  const isRankingByComplexity =
+    complexityMode === 'rankAsc' ||
+    complexityMode === 'rankDesc' ||
+    sortBy === 'complexityAsc' ||
+    sortBy === 'complexityDesc';
 
   const visibleGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -110,14 +119,14 @@ export function LibraryView({
         }
         if (maxTime !== null && g.playtimeMinutes > maxTime) return false;
 
-        // Complexity band filter
-        if (complexityBand !== 'all') {
+        // Complexity category filter (rankAsc / rankDesc include all games and rank them)
+        if (complexityMode === 'light' || complexityMode === 'medium' || complexityMode === 'heavy') {
           if (g.complexity === null) return false;
-          if (complexityBand === 'light' && g.complexity > 2.05) return false;
-          if (complexityBand === 'medium' && (g.complexity <= 2.05 || g.complexity > 3.2)) {
+          if (complexityMode === 'light' && g.complexity > 2.05) return false;
+          if (complexityMode === 'medium' && (g.complexity <= 2.05 || g.complexity > 3.2)) {
             return false;
           }
-          if (complexityBand === 'heavy' && g.complexity <= 3.2) return false;
+          if (complexityMode === 'heavy' && g.complexity <= 3.2) return false;
         }
 
         // Exact min/max complexity filter (optional in More Filters)
@@ -149,13 +158,19 @@ export function LibraryView({
         return true;
       })
       .sort((a, b) => {
-        switch (sortBy) {
+        const effectiveSort: SimpleSort =
+          complexityMode === 'rankAsc'
+            ? 'complexityAsc'
+            : complexityMode === 'rankDesc'
+              ? 'complexityDesc'
+              : sortBy;
+        switch (effectiveSort) {
           case 'playtimeMinutes':
             return a.playtimeMinutes - b.playtimeMinutes;
           case 'complexityAsc':
-            return (a.complexity ?? 99) - (b.complexity ?? 99);
+            return (a.complexity ?? 99) - (b.complexity ?? 99) || a.title.localeCompare(b.title);
           case 'complexityDesc':
-            return (b.complexity ?? 0) - (a.complexity ?? 0);
+            return (b.complexity ?? 0) - (a.complexity ?? 0) || a.title.localeCompare(b.title);
           case 'playCount':
             return (playCounts.get(b.id) ?? 0) - (playCounts.get(a.id) ?? 0);
           default:
@@ -167,7 +182,7 @@ export function LibraryView({
     search,
     playerCount,
     maxTime,
-    complexityBand,
+    complexityMode,
     minComplexity,
     maxComplexity,
     coopOnly,
@@ -233,20 +248,34 @@ export function LibraryView({
         </select>
 
         <select
-          aria-label="Filter by complexity"
+          aria-label="Rank or filter by complexity"
           className="select"
           style={{ width: 'auto', padding: '8px 11px', fontSize: 13.5 }}
-          value={complexityBand}
+          value={complexityMode}
           onChange={(e) => {
-            setComplexityBand(e.target.value as ComplexityBand);
+            const val = e.target.value as ComplexityOption;
+            setComplexityMode(val);
             setMinComplexity(null);
             setMaxComplexity(null);
+            if (val === 'rankAsc') setSortBy('complexityAsc');
+            else if (val === 'rankDesc') setSortBy('complexityDesc');
+            else if (val === 'light' || val === 'medium' || val === 'heavy') {
+              if (sortBy === 'title') setSortBy('complexityAsc');
+            } else if (sortBy === 'complexityAsc' || sortBy === 'complexityDesc') {
+              setSortBy('title');
+            }
           }}
         >
           <option value="all">Any complexity</option>
-          <option value="light">Light (≤ 2.0)</option>
-          <option value="medium">Medium (2.1 – 3.2)</option>
-          <option value="heavy">Heavy (3.2+)</option>
+          <optgroup label="Rank All Games">
+            <option value="rankAsc">Rank: Easiest → Hardest</option>
+            <option value="rankDesc">Rank: Hardest → Easiest</option>
+          </optgroup>
+          <optgroup label="Filter by Tier">
+            <option value="light">Light (≤ 2.0)</option>
+            <option value="medium">Medium (2.1 – 3.2)</option>
+            <option value="heavy">Heavy (3.2+)</option>
+          </optgroup>
         </select>
 
         <select
@@ -254,12 +283,26 @@ export function LibraryView({
           className="select"
           style={{ width: 'auto', padding: '8px 11px', fontSize: 13.5 }}
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SimpleSort)}
+          onChange={(e) => {
+            const nextSort = e.target.value as SimpleSort;
+            setSortBy(nextSort);
+            if (nextSort === 'complexityAsc' && complexityMode === 'all') {
+              setComplexityMode('rankAsc');
+            } else if (nextSort === 'complexityDesc' && complexityMode === 'all') {
+              setComplexityMode('rankDesc');
+            } else if (
+              nextSort !== 'complexityAsc' &&
+              nextSort !== 'complexityDesc' &&
+              (complexityMode === 'rankAsc' || complexityMode === 'rankDesc')
+            ) {
+              setComplexityMode('all');
+            }
+          }}
         >
           <option value="title">A – Z</option>
           <option value="playtimeMinutes">Shortest first</option>
-          <option value="complexityAsc">Lightest first</option>
-          <option value="complexityDesc">Heaviest first</option>
+          <option value="complexityAsc">Complexity: Lightest first</option>
+          <option value="complexityDesc">Complexity: Heaviest first</option>
           <option value="playCount">Most played</option>
         </select>
 
@@ -312,7 +355,7 @@ export function LibraryView({
               placeholder="Min"
               value={minComplexity ?? ''}
               onChange={(e) => {
-                setComplexityBand('all');
+                setComplexityMode('all');
                 setMinComplexity(e.target.value ? Number(e.target.value) : null);
               }}
             />
@@ -327,7 +370,7 @@ export function LibraryView({
               placeholder="Max"
               value={maxComplexity ?? ''}
               onChange={(e) => {
-                setComplexityBand('all');
+                setComplexityMode('all');
                 setMaxComplexity(e.target.value ? Number(e.target.value) : null);
               }}
             />
@@ -400,6 +443,11 @@ export function LibraryView({
         <span>
           Showing <strong>{visibleGames.length}</strong>{' '}
           {visibleGames.length === 1 ? 'game' : 'games'}
+          {isRankingByComplexity
+            ? sortBy === 'complexityDesc' || complexityMode === 'rankDesc'
+              ? ' · Ranked #1 hardest → easiest by complexity'
+              : ' · Ranked #1 easiest → hardest by complexity'
+            : ''}
           {canManageLibrary ? ' · Hover any card to upload cover art' : ''}
         </span>
         {hasActiveFilters && !moreFiltersOpen && (
@@ -431,11 +479,12 @@ export function LibraryView({
         </div>
       ) : viewMode === 'grid' ? (
         <div className="minimal-grid">
-          {visibleGames.map((game) => (
+          {visibleGames.map((game, idx) => (
             <GameCard
               key={game.id}
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
+              complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="grid"
               canEditCover={canManageLibrary}
@@ -446,11 +495,12 @@ export function LibraryView({
         </div>
       ) : (
         <div className="game-list">
-          {visibleGames.map((game) => (
+          {visibleGames.map((game, idx) => (
             <GameCard
               key={game.id}
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
+              complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="list"
               onSelect={onSelectGame}

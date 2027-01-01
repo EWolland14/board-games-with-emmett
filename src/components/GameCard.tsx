@@ -8,6 +8,7 @@ import { CoverArt } from './CoverArt';
 interface GameCardProps {
   game: Game;
   playCount?: number;
+  complexityRank?: number;
   thumbSrc?: string;
   viewMode: 'grid' | 'list';
   canEditCover?: boolean;
@@ -18,6 +19,7 @@ interface GameCardProps {
 export function GameCard({
   game,
   playCount = 0,
+  complexityRank,
   thumbSrc,
   viewMode,
   canEditCover = false,
@@ -57,6 +59,9 @@ export function GameCard({
 
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {complexityRank !== undefined && (
+              <span className="complexity-rank-inline font-mono">#{complexityRank}</span>
+            )}
             <span className="font-display" style={{ fontWeight: 700, fontSize: 18 }}>
               {game.title}
             </span>
@@ -129,9 +134,24 @@ export function GameCard({
         <div className="game-card-cover-wrap tabletop-frame">
           <CoverArt game={game} variant="thumb" thumbSrc={thumbSrc} />
 
-          {game.isCooperative && (
+          {(complexityRank !== undefined || game.isCooperative) && (
             <div className="game-card-badges-top">
-              <span className="status-pill coop">Co-op</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                {complexityRank !== undefined && (
+                  <span
+                    className="complexity-rank-pill font-mono"
+                    title={
+                      game.complexity !== null
+                        ? `Complexity Rank #${complexityRank} (${game.complexity.toFixed(2)} / 5)`
+                        : `Rank #${complexityRank}`
+                    }
+                  >
+                    #{complexityRank}
+                    {game.complexity !== null ? ` · ${game.complexity.toFixed(1)}/5` : ''}
+                  </span>
+                )}
+                {game.isCooperative && <span className="status-pill coop">Co-op</span>}
+              </div>
             </div>
           )}
 
