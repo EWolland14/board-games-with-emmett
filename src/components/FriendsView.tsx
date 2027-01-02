@@ -7,6 +7,7 @@ import {
   Crown,
   GripVertical,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Star,
@@ -37,6 +38,7 @@ interface FriendsViewProps {
   onSendFriendRequest: (targetUserId: string) => void;
   onAcceptFriendRequest: (friendshipId: string) => void;
   onRemoveFriendship: (friendshipId: string) => void;
+  onRefreshSocial?: () => Promise<void> | void;
   onSelectGame: (gameId: string) => void;
   onViewProfile: (userId: string) => void;
   onRequireAuth: () => void;
@@ -58,13 +60,17 @@ export function FriendsView({
   onSendFriendRequest,
   onAcceptFriendRequest,
   onRemoveFriendship,
+  onRefreshSocial,
   onSelectGame,
   onViewProfile,
   onRequireAuth,
   onNotify,
 }: FriendsViewProps) {
-  const [subTab, setSubTab] = useState<FriendsSubTab>('rank');
+  const [subTab, setSubTab] = useState<FriendsSubTab>('friends');
   const [friendSearch, setFriendSearch] = useState('');
+  const [directUsername, setDirectUsername] = useState('');
+  const [directError, setDirectError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [compareUserId, setCompareUserId] = useState<string | null>(null);
 
   // Drag-and-drop state for personal ranking list
@@ -218,8 +224,44 @@ export function FriendsView({
           u.displayName.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => a.username.localeCompare(b.username));
+      // Show newest accounts at the top so newly registered friends are immediately visible
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [users, currentUser, friendSearch]);
+
+  const handleDirectSendRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    setDirectError(null);
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+    const targetName = directUsername.trim().replace(/^@/, '').toLowerCase();
+    if (!targetName) return;
+    if (targetName === currentUser.username.toLowerCase()) {
+      setDirectError('You cannot send a friend request to yourself.');
+      return;
+    }
+    const match = users.find((u) => u.username.toLowerCase() === targetName);
+    if (!match) {
+      setDirectError(
+        `No account found for "@${targetName}" yet. Have them open your shelf link and create an account first!`
+      );
+      return;
+    }
+    onSendFriendRequest(match.id);
+    setDirectUsername('');
+  };
+
+  const handleRefresh = async () => {
+    if (!onRefreshSocial) return;
+    setRefreshing(true);
+    try {
+      await onRefreshSocial();
+      onNotify('Checked for new accounts & friend requests');
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   /* ---------- Group Consensus Ranking (Borda / Avg Rank across all submitted rankings) ---------- */
   const submittedRankings = useMemo(
@@ -300,6 +342,16 @@ export function FriendsView({
         <button
           type="button"
           role="tab"
+          aria-selected={subTab === 'friends'}
+          className={`subtab-btn${subTab === 'friends' ? ' active' : ''}`}
+          onClick={() => setSubTab('friends')}
+        >
+          Friends ({acceptedFriends.length}
+          {incomingRequests.length > 0 ? ` · ${incomingRequests.length} new` : ''})
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={subTab === 'rank'}
           className={`subtab-btn${subTab === 'rank' ? ' active' : ''}`}
           onClick={() => setSubTab('rank')}
@@ -314,16 +366,6 @@ export function FriendsView({
           onClick={() => setSubTab('group')}
         >
           Group Consensus ({submittedRankings.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'friends'}
-          className={`subtab-btn${subTab === 'friends' ? ' active' : ''}`}
-          onClick={() => setSubTab('friends')}
-        >
-          Friends ({acceptedFriends.length}
-          {incomingRequests.length > 0 ? ` · ${incomingRequests.length} new` : ''})
         </button>
       </div>
 
@@ -854,31 +896,80 @@ export function FriendsView({
 
           {/* ADD FRIENDS DIRECTORY */}
           <section className="panel">
-            <h2 className="panel-title">
-              <UserPlus size={17} color="var(--accent-primary)" />
-              Add Friends
-            </h2>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <h2 className="panel-title" style={{ margin: 0 }}>
+                <UserPlus size={17} color="var(--accent-primary)" />
+                Send Friend Request ({discoverableMembers.length})
+              </h2>
+              {onRefreshSocial && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={refreshing}
+                  onClick={handleRefresh}
+                  title="Check for newly created accounts"
+                >
+                  <RefreshCw size={13} /> {refreshing ? 'Checking…' : 'Refresh'}
+                </button>
+              )}
+            </div>
 
-            <div className="search-wrap" style={{ marginBottom: 14 }}>
+            {/* QUICK SEND BY @USERNAME */}
+            <form
+              onSubmit={handleDirectSendRequest}
+              style={{ display: 'flex', gap: 8, marginBottom: 10 }}
+            >
+              <input
+                className="input"
+                value={directUsername}
+                onChange={(e) => {
+                  setDirectUsername(e.target.value);
+                  setDirectError(null);
+                }}
+                placeholder="Type exact @username to send request…"
+                style={{ padding: '8px 11px', fontSize: 13.5 }}
+              />
+              <button type="submit" className="btn btn-primary btn-sm">
+                <UserPlus size={13} /> Send
+              </button>
+            </form>
+            {directError && (
+              <div className="field-error" style={{ marginBottom: 10 }}>
+                {directError}
+              </div>
+            )}
+
+            <div className="search-wrap" style={{ marginBottom: 12 }}>
               <Search size={15} className="search-icon" />
               <input
                 type="search"
                 className="input search-input"
                 value={friendSearch}
                 onChange={(e) => setFriendSearch(e.target.value)}
-                placeholder="Search by @username or name…"
+                placeholder="Filter registered accounts…"
               />
             </div>
 
             {discoverableMembers.length === 0 ? (
               <div style={{ fontSize: 13.5, color: 'var(--text-muted)', textAlign: 'center', padding: '16px 8px' }}>
-                No other accounts found yet. Share the invite link so your friends can sign up with
-                Google or username!
+                No other accounts found yet. As soon as a friend creates an account on your link,
+                they’ll appear right here so you can send them a friend request!
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {discoverableMembers.map((u) => {
                   const rel = relationshipByUserId.get(u.id);
+                  const isRecent =
+                    Date.now() - new Date(u.createdAt).getTime() < 7 * 86_400_000;
                   return (
                     <div key={u.id} className="resource-row">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -895,14 +986,19 @@ export function FriendsView({
                           </span>
                         )}
                         <div style={{ minWidth: 0 }}>
-                          <button
-                            type="button"
-                            className="link-btn"
-                            style={{ fontWeight: 600 }}
-                            onClick={() => onViewProfile(u.id)}
-                          >
-                            {u.displayName}
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="link-btn"
+                              style={{ fontWeight: 600 }}
+                              onClick={() => onViewProfile(u.id)}
+                            >
+                              {u.displayName}
+                            </button>
+                            {isRecent && u.role !== 'owner' && (
+                              <span className="tag-pill accent">New</span>
+                            )}
+                          </div>
                           <div className="font-mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                             @{u.username}
                             {u.role === 'owner' ? ' · Shelf Owner' : ''}
@@ -929,17 +1025,26 @@ export function FriendsView({
                           className="btn btn-primary btn-sm"
                           onClick={() => onAcceptFriendRequest(rel.id)}
                         >
-                          Accept
+                          <Check size={13} /> Accept
                         </button>
                       ) : rel?.status === 'pending' ? (
-                        <span className="tag-pill">Requested</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className="tag-pill">Requested</span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => onRemoveFriendship(rel.id)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
                           onClick={() => onSendFriendRequest(u.id)}
                         >
-                          <UserPlus size={13} /> Add Friend
+                          <UserPlus size={13} /> Send Request
                         </button>
                       )}
                     </div>

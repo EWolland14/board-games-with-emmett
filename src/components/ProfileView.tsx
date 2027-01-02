@@ -1,6 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Ban, Check, Edit3, Flag, Lock, MapPin, Upload } from 'lucide-react';
-import type { Game, UserBlock, UserProfile } from '../types/models';
+import {
+  ArrowLeft,
+  Ban,
+  Check,
+  Edit3,
+  Flag,
+  Lock,
+  MapPin,
+  Upload,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+} from 'lucide-react';
+import type { Friendship, Game, UserBlock, UserProfile } from '../types/models';
 import { validateUsername } from '../utils/textSafety';
 
 interface ProfileViewProps {
@@ -9,9 +21,13 @@ interface ProfileViewProps {
   currentUser: UserProfile | null;
   games: Game[];
   blocks: UserBlock[];
+  friendship?: Friendship | null;
   onBack: () => void;
   onSelectGame: (gameId: string) => void;
   onUpdateProfile: (updated: UserProfile) => void;
+  onSendFriendRequest?: (targetUserId: string) => void;
+  onAcceptFriendRequest?: (friendshipId: string) => void;
+  onRemoveFriendship?: (friendshipId: string) => void;
   onToggleBlock: (targetUserId: string) => void;
   onReportProfile: (targetUserId: string, reason: string) => void;
 }
@@ -22,9 +38,13 @@ export function ProfileView({
   currentUser,
   games,
   blocks,
+  friendship,
   onBack,
   onSelectGame,
   onUpdateProfile,
+  onSendFriendRequest,
+  onAcceptFriendRequest,
+  onRemoveFriendship,
   onToggleBlock,
   onReportProfile,
 }: ProfileViewProps) {
@@ -100,7 +120,7 @@ export function ProfileView({
           <ArrowLeft size={16} /> Back
         </button>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isSelf && !editing && (
             <button
               type="button"
@@ -112,6 +132,47 @@ export function ProfileView({
           )}
           {currentUser && !isSelf && (
             <>
+              {!friendship && onSendFriendRequest && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onSendFriendRequest(profile.id)}
+                >
+                  <UserPlus size={14} /> Send Friend Request
+                </button>
+              )}
+              {friendship?.status === 'pending' &&
+                friendship.recipientId === currentUser.id &&
+                onAcceptFriendRequest && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onAcceptFriendRequest(friendship.id)}
+                  >
+                    <Check size={14} /> Accept Friend Request
+                  </button>
+                )}
+              {friendship?.status === 'pending' &&
+                friendship.requesterId === currentUser.id &&
+                onRemoveFriendship && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onRemoveFriendship(friendship.id)}
+                  >
+                    Request Sent · Cancel
+                  </button>
+                )}
+              {friendship?.status === 'accepted' && onRemoveFriendship && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onRemoveFriendship(friendship.id)}
+                  title="Remove friend"
+                >
+                  <UserCheck size={14} /> Friends <UserMinus size={12} style={{ marginLeft: 4, opacity: 0.7 }} />
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

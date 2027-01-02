@@ -10,6 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleSocialApi } from './socialStore.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
@@ -282,6 +283,12 @@ const server = http.createServer(async (req, res) => {
       TABLE_PHOTOS_DIR,
       '/table-photos'
     );
+    return;
+  }
+
+  if (parsedUrl.pathname === '/api/social' || parsedUrl.pathname.startsWith('/api/social/')) {
+    const subPath = parsedUrl.pathname.replace(/^\/api\/social/, '');
+    await handleSocialApi(req, res, subPath);
     return;
   }
 

@@ -20,6 +20,7 @@ ENV PORT=8080
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.mjs ./server.mjs
+COPY --from=builder /app/socialStore.mjs ./socialStore.mjs
 COPY --from=builder /app/package.json ./package.json
 
 EXPOSE 8080

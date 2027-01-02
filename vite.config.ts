@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+// @ts-expect-error Shared ESM runtime module for local & Cloud Run social sync
+import { handleSocialApi } from './socialStore.mjs';
 
 const COVERS_DIR = path.resolve(process.cwd(), 'public/covers');
 const GAMEPLAY_DIR = path.resolve(process.cwd(), 'public/gameplay');
@@ -171,6 +173,12 @@ function localShelfApi(): Plugin {
     registerImageApi('/api/gameplay', GAMEPLAY_DIR, '/gameplay');
     registerImageApi('/api/table-photos', TABLE_PHOTOS_DIR, '/table-photos');
 
+    // Shared Social API (live accounts, friend requests, rankings, polls, chat)
+    middlewares.use('/api/social', async (req, res) => {
+      const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+      await handleSocialApi(req, res, reqUrl.pathname);
+    });
+
     // CORS proxy for BGG & remote cover URLs
     middlewares.use('/api/proxy', async (req, res) => {
       try {
@@ -228,8 +236,13 @@ export default defineConfig({
     port: 5173,
     open: false,
     watch: {
-      // Saving uploaded images to public/ should not trigger full-page reloads
-      ignored: ['**/public/covers/**', '**/public/gameplay/**', '**/public/table-photos/**'],
+      // Saving uploaded images or social state should not trigger full-page reloads
+      ignored: [
+        '**/public/covers/**',
+        '**/public/gameplay/**',
+        '**/public/table-photos/**',
+        '**/.social-data/**',
+      ],
     },
   },
 });

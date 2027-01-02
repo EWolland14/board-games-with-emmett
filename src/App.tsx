@@ -54,6 +54,21 @@ import {
   subscribeLiveCloudSync,
 } from './firebase/syncService';
 import {
+  fetchServerSocialState,
+  serverDeleteFriendship,
+  serverDeletePoll,
+  serverDeleteTablePhoto,
+  serverDeleteUser,
+  serverSaveTablePhoto,
+  serverSetUnplayed,
+  serverSetWant,
+  serverUpsertComment,
+  serverUpsertFriendship,
+  serverUpsertPoll,
+  serverUpsertRanking,
+  serverUpsertUser,
+} from './services/socialApi';
+import {
   clearAllCoverRecords,
   deleteCoverRecord,
   deletePlayPhotoBlob,
@@ -148,6 +163,7 @@ export function App() {
       setDb((prev) => {
         const profile = firebaseUserToProfile(fbUser, prev.users);
         cloudUpsertUser(profile);
+        serverUpsertUser(profile);
         const exists = prev.users.some((u) => u.id === profile.id);
         const nextUsers = exists
           ? prev.users.map((u) => (u.id === profile.id ? profile : u))
@@ -160,6 +176,58 @@ export function App() {
     });
     return unsub;
   }, []);
+
+  // Pull & merge shared server social state (accounts, friend requests, rankings, polls, chat)
+  const syncFromServerSocial = async () => {
+    const remote = await fetchServerSocialState();
+    if (!remote) return;
+    setDb((prev) => {
+      const mergeById = <T extends { id: string }>(local: T[], incoming: T[]) => {
+        const map = new Map(local.map((x) => [x.id, x]));
+        for (const item of incoming) map.set(item.id, item);
+        return Array.from(map.values());
+      };
+      const rankMap = new Map((prev.rankings ?? []).map((r) => [r.userId, r]));
+      for (const r of remote.rankings) rankMap.set(r.userId, r);
+
+      return {
+        ...prev,
+        users: mergeById(prev.users, remote.users),
+        friendships: remote.friendships.length > 0 ? remote.friendships : prev.friendships ?? [],
+        rankings: Array.from(rankMap.values()),
+        polls: remote.polls.length > 0 ? remote.polls : prev.polls ?? [],
+        wantToPlay: mergeById(prev.wantToPlay ?? [], remote.wantToPlay),
+        unplayedMarks: mergeById(prev.unplayedMarks ?? [], remote.unplayedMarks),
+        comments: mergeById(prev.comments ?? [], remote.comments).sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt)
+        ),
+        communityPlayPhotos: mergeById(
+          prev.communityPlayPhotos ?? [],
+          remote.communityPlayPhotos
+        ).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      };
+    });
+  };
+
+  useEffect(() => {
+    // Ensure owner profile & any locally created accounts are registered in the server directory
+    for (const u of db.users) {
+      serverUpsertUser(u);
+    }
+    syncFromServerSocial();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncFromServerSocial();
+      }
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (activePage === 'friends' || activePage === 'lounge') {
+      syncFromServerSocial();
+    }
+  }, [activePage]);
 
   // Live Multi-Device Firestore Sync (auto-activates when VITE_FIREBASE_* keys are configured)
   useEffect(() => {
@@ -424,6 +492,7 @@ export function App() {
         communityPlayPhotos: [entry, ...(prev.communityPlayPhotos ?? [])],
       }));
       cloudSaveTablePhoto(entry, saved.dataUrl);
+      serverSaveTablePhoto(entry);
       showToast(`Shared play photo for "${game.title}"!`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save play photo.');
@@ -436,6 +505,7 @@ export function App() {
     if (!canDelete) return;
     await deletePlayPhotoBlob(photo.id);
     cloudDeleteTablePhoto(photo.id);
+    serverDeleteTablePhoto(photo.id);
     setPlayPhotos((prev) => {
       const next = { ...prev };
       delete next[photo.id];
@@ -462,6 +532,7 @@ export function App() {
         wantToPlay: (prev.wantToPlay ?? []).filter((w) => w.id !== entryId),
       }));
       cloudSetWantToPlay(existing, false);
+      serverSetWant(existing, false);
       showToast('Removed from Want to Play');
     } else {
       const entry: WantToPlayEntry = {
@@ -475,6 +546,7 @@ export function App() {
         wantToPlay: [entry, ...(prev.wantToPlay ?? [])],
       }));
       cloudSetWantToPlay(entry, true);
+      serverSetWant(entry, true);
       showToast('Marked as Want to Play!');
     }
   };
@@ -495,6 +567,7 @@ export function App() {
     };
     setDb((prev) => ({ ...prev, polls: [poll, ...(prev.polls ?? [])] }));
     cloudUpsertPoll(poll);
+    serverUpsertPoll(poll);
     showToast(`Created poll "${poll.title}"`);
   };
 
@@ -502,11 +575,12 @@ export function App() {
     if (!currentUser) return;
     setDb((prev) => ({
       ...prev,
-      polls: (prev.polls ?? []).map((p) =>
-        p.id === pollId && !p.closed
-          ? { ...p, votes: { ...(p.votes ?? {}), [currentUser.id]: gameId } }
-          : p
-      ),
+      polls: (prev.polls ?? []).map((p) => {
+        if (p.id !== pollId || p.closed) return p;
+        const updated = { ...p, votes: { ...(p.votes ?? {}), [currentUser.id]: gameId } };
+        serverUpsertPoll(updated);
+        return updated;
+      }),
     }));
     cloudVotePoll(pollId, currentUser.id, gameId);
     showToast('Vote recorded!');
@@ -518,6 +592,7 @@ export function App() {
         if (p.id !== pollId) return p;
         const updated = { ...p, closed: !p.closed };
         cloudUpsertPoll(updated);
+        serverUpsertPoll(updated);
         return updated;
       });
       return { ...prev, polls: next };
@@ -530,6 +605,7 @@ export function App() {
       polls: (prev.polls ?? []).filter((p) => p.id !== pollId),
     }));
     cloudDeletePoll(pollId);
+    serverDeletePoll(pollId);
     showToast('Poll removed');
   };
 
@@ -569,10 +645,12 @@ export function App() {
             r.userId === currentUser.id ? updatedRank : r
           );
           cloudUpsertRanking(updatedRank);
+          serverUpsertRanking(updatedRank);
         }
         return { ...prev, unplayedMarks: nextMarks, rankings: nextRankings };
       });
       cloudSetUnplayedMark(existing, false);
+      serverSetUnplayed(existing, false);
       showToast('Cleared “Haven’t Played Yet” star');
     } else {
       // Star: mark as "Haven't Played Yet" & remove from ranked order until played
@@ -596,10 +674,12 @@ export function App() {
             r.userId === currentUser.id ? updatedRank : r
           );
           cloudUpsertRanking(updatedRank);
+          serverUpsertRanking(updatedRank);
         }
         return { ...prev, unplayedMarks: nextMarks, rankings: nextRankings };
       });
       cloudSetUnplayedMark(mark, true);
+      serverSetUnplayed(mark, true);
       showToast('★ Starred as “Haven’t Played Yet”');
     }
   };
@@ -626,6 +706,7 @@ export function App() {
       };
     });
     cloudUpsertRanking(entry);
+    serverUpsertRanking(entry);
   };
 
   const handleSendFriendRequest = (targetUserId: string) => {
@@ -651,6 +732,7 @@ export function App() {
       friendships: [friendship, ...(prev.friendships ?? [])],
     }));
     cloudUpsertFriendship(friendship);
+    serverUpsertFriendship(friendship);
     const target = db.users.find((u) => u.id === targetUserId);
     showToast(`Friend request sent to @${target?.username ?? 'player'}`);
   };
@@ -667,6 +749,7 @@ export function App() {
           updatedAt: new Date().toISOString(),
         };
         cloudUpsertFriendship(updated);
+        serverUpsertFriendship(updated);
         return updated;
       }),
     }));
@@ -679,6 +762,7 @@ export function App() {
       friendships: (prev.friendships ?? []).filter((f) => f.id !== friendshipId),
     }));
     cloudDeleteFriendship(friendshipId);
+    serverDeleteFriendship(friendshipId);
     showToast('Updated friends list');
   };
 
@@ -799,6 +883,7 @@ export function App() {
       };
     });
     cloudUpsertComment(newMsg);
+    serverUpsertComment(newMsg);
   };
 
   const handleEditMessage = (messageId: string, newBody: string) => {
@@ -927,6 +1012,7 @@ export function App() {
     setPendingDeleteAccount(false);
     signOutFirebase();
     saveAuthSession(null);
+    serverDeleteUser(uid);
     setDb((prev) => ({
       ...prev,
       activeUserId: null,
@@ -1216,6 +1302,7 @@ export function App() {
             onSendFriendRequest={handleSendFriendRequest}
             onAcceptFriendRequest={handleAcceptFriendRequest}
             onRemoveFriendship={handleRemoveFriendship}
+            onRefreshSocial={syncFromServerSocial}
             onSelectGame={openGameDetail}
             onViewProfile={openProfile}
             onRequireAuth={() => setAuthOpen(true)}
@@ -1306,6 +1393,15 @@ export function App() {
             currentUser={currentUser}
             games={db.games}
             blocks={db.blocks}
+            friendship={
+              currentUser
+                ? (db.friendships ?? []).find(
+                    (f) =>
+                      (f.requesterId === currentUser.id && f.recipientId === viewedProfile.id) ||
+                      (f.recipientId === currentUser.id && f.requesterId === viewedProfile.id)
+                  ) ?? null
+                : null
+            }
             onBack={() => setActivePage(returnPage === 'profile' ? 'lounge' : returnPage)}
             onSelectGame={openGameDetail}
             onUpdateProfile={(updated) => {
@@ -1313,8 +1409,13 @@ export function App() {
                 ...prev,
                 users: prev.users.map((u) => (u.id === updated.id ? updated : u)),
               }));
+              cloudUpsertUser(updated);
+              serverUpsertUser(updated);
               showToast('Profile updated');
             }}
+            onSendFriendRequest={handleSendFriendRequest}
+            onAcceptFriendRequest={handleAcceptFriendRequest}
+            onRemoveFriendship={handleRemoveFriendship}
             onToggleBlock={handleToggleBlock}
             onReportProfile={(uid, reason) => handleReportTarget('profile', uid, reason)}
           />
@@ -1432,6 +1533,7 @@ export function App() {
         onRegisterLocalUser={(profile) => {
           saveAuthSession(profile.id);
           cloudUpsertUser(profile);
+          serverUpsertUser(profile);
           setDb((prev) => ({
             ...prev,
             users: [...prev.users, profile],
@@ -1443,6 +1545,7 @@ export function App() {
         onGoogleAuthSuccess={(profile) => {
           saveAuthSession(profile.id);
           cloudUpsertUser(profile);
+          serverUpsertUser(profile);
           setDb((prev) => {
             const exists = prev.users.some((u) => u.id === profile.id);
             const nextUsers = exists
