@@ -7,6 +7,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react';
 import type { Game, PlaySession, WantToPlayEntry } from '../types/models';
@@ -499,18 +500,32 @@ export function LibraryView({
         </div>
       )}
 
-      {/* SUBTLE COUNT LINE */}
+      {/* SUBTLE COUNT LINE + CLEAR STAR LEGEND */}
       <div className="table-caption">
-        <span>
-          Showing <strong>{visibleGames.length}</strong>{' '}
-          {visibleGames.length === 1 ? 'game' : 'games'}
-          {isRankingByComplexity
-            ? sortBy === 'complexityDesc' || complexityMode === 'rankDesc'
-              ? ' · Ranked #1 hardest → easiest by complexity'
-              : ' · Ranked #1 easiest → hardest by complexity'
-            : ''}
-          {canManageLibrary ? ' · Hover any card to upload cover art' : ''}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span>
+            Showing <strong>{visibleGames.length}</strong>{' '}
+            {visibleGames.length === 1 ? 'game' : 'games'}
+            {isRankingByComplexity
+              ? sortBy === 'complexityDesc' || complexityMode === 'rankDesc'
+                ? ' · Ranked #1 hardest → easiest by complexity'
+                : ' · Ranked #1 easiest → hardest by complexity'
+              : ''}
+            {canManageLibrary ? ' · Hover any card to upload cover art' : ''}
+          </span>
+          <button
+            type="button"
+            className={`star-legend-chip${unplayedOnly ? ' active' : ''}`}
+            onClick={() => setUnplayedOnly((v) => !v)}
+            title="Click to filter to games you starred as Haven't Played Yet"
+          >
+            <Star size={11} fill="currentColor" />
+            <span>
+              ★ = Haven’t played yet
+              {myUnplayedGameIds.size > 0 ? ` (${myUnplayedGameIds.size})` : ''}
+            </span>
+          </button>
+        </div>
         {hasActiveFilters && !moreFiltersOpen && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
             Reset filters

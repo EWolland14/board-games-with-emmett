@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  Bell,
+  BellRing,
   BookMarked,
+  Check,
   CheckCircle2,
   ClipboardList,
   Dices,
@@ -10,7 +13,9 @@ import {
   Plus,
   Settings,
   Sun,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   ActivePage,
@@ -68,6 +73,14 @@ import {
   serverUpsertRanking,
   serverUpsertUser,
 } from './services/socialApi';
+import {
+  getDeviceNotifPermission,
+  loadSeenNotifKeys,
+  markNotifKeysSeen,
+  requestDeviceNotifPermission,
+  sendDeviceNotification,
+  type DeviceNotifPermission,
+} from './services/deviceNotifications';
 import {
   clearAllCoverRecords,
   deleteCoverRecord,
@@ -134,6 +147,16 @@ export function App() {
   const [pendingDeleteAccount, setPendingDeleteAccount] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const [deviceNotifPermission, setDeviceNotifPermission] = useState<DeviceNotifPermission>(() =>
+    getDeviceNotifPermission()
+  );
+  const [liveFriendAlert, setLiveFriendAlert] = useState<{
+    friendshipId: string;
+    senderName: string;
+    senderUsername: string;
+    kind: 'incoming' | 'accepted';
+  } | null>(null);
   const showToast = (msg: string) => setToast(msg);
 
   useEffect(() => {
@@ -1065,12 +1088,110 @@ export function App() {
   const toggleTheme = () =>
     handleUpdateSettings({ theme: db.settings.theme === 'light' ? 'dark' : 'light' });
 
-  const incomingFriendRequestsCount = useMemo(() => {
-    if (!currentUser) return 0;
-    return (db.friendships ?? []).filter(
-      (f) => f.status === 'pending' && f.recipientId === currentUser.id
-    ).length;
-  }, [db.friendships, currentUser]);
+  const incomingFriendRequests = useMemo(() => {
+    if (!currentUser) return [];
+    return (db.friendships ?? [])
+      .filter((f) => f.status === 'pending' && f.recipientId === currentUser.id)
+      .map((f) => ({
+        friendship: f,
+        sender: db.users.find((u) => u.id === f.requesterId) ?? null,
+      }));
+  }, [db.friendships, db.users, currentUser]);
+
+  const incomingFriendRequestsCount = incomingFriendRequests.length;
+
+  // Reflect unread incoming friend requests in the browser tab title
+  useEffect(() => {
+    document.title =
+      incomingFriendRequestsCount > 0
+        ? `(${incomingFriendRequestsCount}) Emmett's Board Game Shelf`
+        : "Emmett's Board Game Shelf";
+  }, [incomingFriendRequestsCount]);
+
+  // Trigger real OS/device notification + live on-screen banner when a new friend request arrives
+  useEffect(() => {
+    if (!currentUser) return;
+    const seen = loadSeenNotifKeys();
+    const newlySeen: string[] = [];
+
+    for (const f of db.friendships ?? []) {
+      // 1. New incoming friend request addressed to currentUser
+      if (f.status === 'pending' && f.recipientId === currentUser.id) {
+        const key = `req:${f.id}:${currentUser.id}`;
+        if (!seen.has(key)) {
+          newlySeen.push(key);
+          const sender = db.users.find((u) => u.id === f.requesterId);
+          const senderName = sender?.displayName || 'Someone';
+          const senderUsername = sender?.username || 'player';
+          setLiveFriendAlert({
+            friendshipId: f.id,
+            senderName,
+            senderUsername,
+            kind: 'incoming',
+          });
+          sendDeviceNotification(
+            'New Friend Request — Emmett’s Shelf',
+            `${senderName} (@${senderUsername}) sent you a friend request!`,
+            {
+              tag: key,
+              onClick: () => {
+                setActivePage('friends');
+                setNotifPopoverOpen(false);
+              },
+            }
+          );
+        }
+      }
+
+      // 2. Friend request we sent was just accepted
+      if (f.status === 'accepted' && f.requesterId === currentUser.id) {
+        const key = `acc:${f.id}:${currentUser.id}`;
+        if (!seen.has(key)) {
+          newlySeen.push(key);
+          const friend = db.users.find((u) => u.id === f.recipientId);
+          const friendName = friend?.displayName || 'Your friend';
+          const friendUsername = friend?.username || 'player';
+          setLiveFriendAlert({
+            friendshipId: f.id,
+            senderName: friendName,
+            senderUsername: friendUsername,
+            kind: 'accepted',
+          });
+          sendDeviceNotification(
+            'Friend Request Accepted — Emmett’s Shelf',
+            `${friendName} (@${friendUsername}) accepted your friend request!`,
+            {
+              tag: key,
+              onClick: () => {
+                setActivePage('friends');
+                setNotifPopoverOpen(false);
+              },
+            }
+          );
+        }
+      }
+    }
+
+    if (newlySeen.length > 0) {
+      markNotifKeysSeen(newlySeen);
+    }
+  }, [db.friendships, db.users, currentUser?.id]);
+
+  const handleEnableDeviceNotifications = async () => {
+    const perm = await requestDeviceNotifPermission();
+    setDeviceNotifPermission(perm);
+    if (perm === 'granted') {
+      showToast('Device notifications enabled for friend requests!');
+      sendDeviceNotification(
+        'Emmett’s Board Game Shelf',
+        'You’ll now get notified on this device whenever someone sends you a friend request.'
+      );
+    } else if (perm === 'denied') {
+      showToast('Notifications are blocked in your browser settings.');
+    } else {
+      showToast('Notification prompt dismissed.');
+    }
+  };
 
   const mainTabs: {
     id: ActivePage;
@@ -1163,6 +1284,106 @@ export function App() {
               )}
               <span>{currentUser ? `@${currentUser.username}` : 'Sign In'}</span>
             </button>
+
+            {currentUser && (
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`btn btn-ghost btn-icon${notifPopoverOpen ? ' active' : ''}`}
+                  onClick={() => setNotifPopoverOpen((v) => !v)}
+                  aria-label="Notifications"
+                  title="Friend Request Notifications"
+                  style={{ position: 'relative' }}
+                >
+                  {incomingFriendRequestsCount > 0 ? <BellRing size={17} /> : <Bell size={17} />}
+                  {incomingFriendRequestsCount > 0 && (
+                    <span className="notif-badge">{incomingFriendRequestsCount}</span>
+                  )}
+                </button>
+
+                {notifPopoverOpen && (
+                  <div className="notif-popover" role="dialog" aria-label="Notifications">
+                    <div className="notif-popover-header">
+                      <strong>Notifications</strong>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        style={{ padding: 4 }}
+                        onClick={() => setNotifPopoverOpen(false)}
+                        aria-label="Close notifications"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+
+                    {deviceNotifPermission !== 'unsupported' && (
+                      <div className="notif-device-row">
+                        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {deviceNotifPermission === 'granted'
+                            ? 'Device alerts are ON'
+                            : deviceNotifPermission === 'denied'
+                              ? 'Alerts blocked in browser'
+                              : 'Get alerts on this device'}
+                        </span>
+                        {deviceNotifPermission !== 'granted' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            style={{ padding: '4px 9px', fontSize: 11.5 }}
+                            onClick={handleEnableDeviceNotifications}
+                          >
+                            <BellRing size={12} /> Enable
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="notif-popover-body">
+                      {incomingFriendRequests.length === 0 ? (
+                        <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
+                          No new friend requests right now.
+                        </div>
+                      ) : (
+                        incomingFriendRequests.map(({ friendship, sender }) => (
+                          <div key={friendship.id} className="notif-item">
+                            <div style={{ fontSize: 13, lineHeight: 1.35 }}>
+                              <strong>{sender?.displayName ?? 'A player'}</strong>{' '}
+                              <span className="font-mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                                @{sender?.username ?? 'player'}
+                              </span>{' '}
+                              sent you a friend request.
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                style={{ flex: 1 }}
+                                onClick={() => {
+                                  handleAcceptFriendRequest(friendship.id);
+                                  setLiveFriendAlert(null);
+                                }}
+                              >
+                                <Check size={13} /> Accept
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  handleRemoveFriendship(friendship.id);
+                                  setLiveFriendAlert(null);
+                                }}
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"
@@ -1303,6 +1524,8 @@ export function App() {
             onAcceptFriendRequest={handleAcceptFriendRequest}
             onRemoveFriendship={handleRemoveFriendship}
             onRefreshSocial={syncFromServerSocial}
+            deviceNotifPermission={deviceNotifPermission}
+            onEnableDeviceNotifications={handleEnableDeviceNotifications}
             onSelectGame={openGameDetail}
             onViewProfile={openProfile}
             onRequireAuth={() => setAuthOpen(true)}
@@ -1634,6 +1857,62 @@ export function App() {
         onConfirm={confirmResetSampleData}
         onCancel={() => setPendingResetData(false)}
       />
+
+      {liveFriendAlert && (
+        <div className="live-alert-banner" role="alert">
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <div className="live-alert-icon">
+              <UserPlus size={16} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                {liveFriendAlert.kind === 'incoming'
+                  ? 'New Friend Request!'
+                  : 'Friend Request Accepted!'}
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                <strong>{liveFriendAlert.senderName}</strong> (@{liveFriendAlert.senderUsername}){' '}
+                {liveFriendAlert.kind === 'incoming'
+                  ? 'wants to be friends on Emmett’s Shelf.'
+                  : 'accepted your friend request.'}
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>
+                {liveFriendAlert.kind === 'incoming' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      handleAcceptFriendRequest(liveFriendAlert.friendshipId);
+                      setLiveFriendAlert(null);
+                    }}
+                  >
+                    <Check size={13} /> Accept
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setActivePage('friends');
+                    setLiveFriendAlert(null);
+                  }}
+                >
+                  Open Friends
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              style={{ padding: 4 }}
+              onClick={() => setLiveFriendAlert(null)}
+              aria-label="Dismiss notification"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

@@ -265,7 +265,7 @@ export function GameDetailView({
             title="Star this game to mark that you haven't played it yet"
           >
             <Star size={14} fill={isUnplayed ? 'currentColor' : 'none'} />
-            {isUnplayed ? 'Haven’t Played Yet' : 'Haven’t Played'}
+            {isUnplayed ? '★ Haven’t Played Yet' : 'Mark Haven’t Played'}
           </button>
           <button
             type="button"

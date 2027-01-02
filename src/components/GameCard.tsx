@@ -75,7 +75,7 @@ export function GameCard({
             {isUnplayed && (
               <span className="tag-pill unplayed-tag" title="Starred: Haven't played yet">
                 <Star size={10} fill="currentColor" style={{ marginRight: 3, verticalAlign: '-1px' }} />
-                Unplayed
+                Haven’t Played
               </span>
             )}
             {wantCount > 0 && (
@@ -194,7 +194,7 @@ export function GameCard({
               }
             >
               <Star size={12} fill={isUnplayed ? 'currentColor' : 'none'} />
-              {isUnplayed && <span>Unplayed</span>}
+              <span>{isUnplayed ? 'Haven’t Played' : 'Unplayed?'}</span>
             </button>
           )}
 

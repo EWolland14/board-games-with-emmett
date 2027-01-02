@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellRing,
   Check,
   Copy,
   Crown,
@@ -17,6 +19,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import type { DeviceNotifPermission } from '../services/deviceNotifications';
 import type {
   Friendship,
   Game,
@@ -39,6 +42,8 @@ interface FriendsViewProps {
   onAcceptFriendRequest: (friendshipId: string) => void;
   onRemoveFriendship: (friendshipId: string) => void;
   onRefreshSocial?: () => Promise<void> | void;
+  deviceNotifPermission?: DeviceNotifPermission;
+  onEnableDeviceNotifications?: () => Promise<void> | void;
   onSelectGame: (gameId: string) => void;
   onViewProfile: (userId: string) => void;
   onRequireAuth: () => void;
@@ -61,6 +66,8 @@ export function FriendsView({
   onAcceptFriendRequest,
   onRemoveFriendship,
   onRefreshSocial,
+  deviceNotifPermission = 'default',
+  onEnableDeviceNotifications,
   onSelectGame,
   onViewProfile,
   onRequireAuth,
@@ -332,9 +339,43 @@ export function FriendsView({
           </p>
         </div>
 
-        <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyInvite}>
-          <Copy size={14} /> Copy Invite Link
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {currentUser &&
+            onEnableDeviceNotifications &&
+            deviceNotifPermission !== 'unsupported' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  deviceNotifPermission === 'granted' ? 'btn-secondary' : 'btn-primary'
+                }`}
+                onClick={onEnableDeviceNotifications}
+                title={
+                  deviceNotifPermission === 'granted'
+                    ? 'Device notifications are enabled for incoming friend requests'
+                    : deviceNotifPermission === 'denied'
+                      ? 'Notifications are blocked in your browser site settings'
+                      : 'Get notified on this device when someone sends you a friend request'
+                }
+              >
+                {deviceNotifPermission === 'granted' ? (
+                  <>
+                    <BellRing size={14} /> Device Alerts On
+                  </>
+                ) : deviceNotifPermission === 'denied' ? (
+                  <>
+                    <Bell size={14} /> Alerts Blocked
+                  </>
+                ) : (
+                  <>
+                    <BellRing size={14} /> Enable Device Alerts
+                  </>
+                )}
+              </button>
+            )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyInvite}>
+            <Copy size={14} /> Copy Invite Link
+          </button>
+        </div>
       </header>
 
       {/* SUB-TABS */}
@@ -393,7 +434,11 @@ export function FriendsView({
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
                 Drag any game up or down (or tap ▲ / ▼ on mobile) to order from your #1 favorite
-                downward. Tap the ★ star on any game you haven’t played yet.
+                downward.{' '}
+                <span className="tag-pill unplayed-tag" style={{ marginLeft: 4 }}>
+                  <Star size={10} fill="currentColor" style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                  Star = Haven’t Played Yet
+                </span>
               </p>
             </div>
 
@@ -539,12 +584,13 @@ export function FriendsView({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon rank-move-btn rank-star-btn"
+                      className="btn btn-ghost btn-sm rank-star-btn"
                       onClick={() => markAsUnplayed(gid)}
                       aria-label={`Star ${game.title} as haven't played yet`}
                       title="Star: I haven’t played this yet"
                     >
-                      <Star size={14} />
+                      <Star size={13} />
+                      <span className="rank-star-label">Unplayed</span>
                     </button>
                   </div>
                 </div>
