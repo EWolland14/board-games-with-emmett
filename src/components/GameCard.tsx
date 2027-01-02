@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties } from 'react';
-import { Clock, Heart, Layers, Upload, Users } from 'lucide-react';
+import { Clock, Heart, Layers, Star, Upload, Users } from 'lucide-react';
 import type { Game } from '../types/models';
 import { formatPlayerCount, formatPlaytime } from '../utils/validation';
 import { getGameFrameTheme } from '../utils/cardFrames';
@@ -9,11 +9,13 @@ interface GameCardProps {
   game: Game;
   playCount?: number;
   wantCount?: number;
+  isUnplayed?: boolean;
   complexityRank?: number;
   thumbSrc?: string;
   viewMode: 'grid' | 'list';
   canEditCover?: boolean;
   onSelect: (gameId: string) => void;
+  onToggleUnplayed?: (gameId: string) => void;
   onQuickUploadCover?: (game: Game, file: File) => void;
 }
 
@@ -21,11 +23,13 @@ export function GameCard({
   game,
   playCount = 0,
   wantCount = 0,
+  isUnplayed = false,
   complexityRank,
   thumbSrc,
   viewMode,
   canEditCover = false,
   onSelect,
+  onToggleUnplayed,
   onQuickUploadCover,
 }: GameCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -68,6 +72,12 @@ export function GameCard({
               {game.title}
             </span>
             {game.isCooperative && <span className="tag-pill coop">Co-op</span>}
+            {isUnplayed && (
+              <span className="tag-pill unplayed-tag" title="Starred: Haven't played yet">
+                <Star size={10} fill="currentColor" style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                Unplayed
+              </span>
+            )}
             {wantCount > 0 && (
               <span className="tag-pill amber" title={`${wantCount} want to play`}>
                 <Heart size={10} fill="currentColor" style={{ marginRight: 3, verticalAlign: '-1px' }} />
@@ -161,6 +171,31 @@ export function GameCard({
                 {game.isCooperative && <span className="status-pill coop">Co-op</span>}
               </div>
             </div>
+          )}
+
+          {onToggleUnplayed && (
+            <button
+              type="button"
+              className={`unplayed-star-pill${isUnplayed ? ' active' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleUnplayed(game.id);
+              }}
+              aria-pressed={isUnplayed}
+              aria-label={
+                isUnplayed
+                  ? `Unstar ${game.title} (mark as played)`
+                  : `Star ${game.title} as haven't played yet`
+              }
+              title={
+                isUnplayed
+                  ? 'Starred: Haven’t played yet (click to clear)'
+                  : 'Star: I haven’t played this yet'
+              }
+            >
+              <Star size={12} fill={isUnplayed ? 'currentColor' : 'none'} />
+              {isUnplayed && <span>Unplayed</span>}
+            </button>
           )}
 
           {canEditCover && onQuickUploadCover && (

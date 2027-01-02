@@ -9,12 +9,12 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Star,
   Trophy,
   UserCheck,
   UserMinus,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
 import type {
   Friendship,
@@ -31,7 +31,9 @@ interface FriendsViewProps {
   currentUser: UserProfile | null;
   friendships: Friendship[];
   rankings: UserGameRanking[];
+  myUnplayedGameIds: Set<string>;
   onSaveRanking: (rankedGameIds: string[]) => void;
+  onToggleUnplayed: (gameId: string) => void;
   onSendFriendRequest: (targetUserId: string) => void;
   onAcceptFriendRequest: (friendshipId: string) => void;
   onRemoveFriendship: (friendshipId: string) => void;
@@ -50,7 +52,9 @@ export function FriendsView({
   currentUser,
   friendships,
   rankings,
+  myUnplayedGameIds,
   onSaveRanking,
+  onToggleUnplayed,
   onSendFriendRequest,
   onAcceptFriendRequest,
   onRemoveFriendship,
@@ -85,22 +89,27 @@ export function FriendsView({
 
   const mySavedRanking = currentUser ? rankingMap.get(currentUser.id) ?? null : null;
 
-  // Local ordered draft initialized from saved ranking (or all 13 owned games ready to drag!)
+  // Local ordered draft initialized from saved ranking (excluding starred "Haven't Played Yet" games)
   const [draftIds, setDraftIds] = useState<string[]>(() => {
-    if (mySavedRanking && mySavedRanking.rankedGameIds.length > 0) {
-      return mySavedRanking.rankedGameIds.filter((id) => gameMap.has(id));
-    }
-    return ownedGames.map((g) => g.id);
+    const base =
+      mySavedRanking && mySavedRanking.rankedGameIds.length > 0
+        ? mySavedRanking.rankedGameIds.filter((id) => gameMap.has(id))
+        : ownedGames.map((g) => g.id);
+    return base.filter((id) => !myUnplayedGameIds.has(id));
   });
 
-  // Sync draft when switching accounts or receiving live cloud update
+  // Sync draft when switching accounts, toggling unplayed stars, or receiving live cloud update
+  const unplayedKey = useMemo(
+    () => Array.from(myUnplayedGameIds).sort().join(','),
+    [myUnplayedGameIds]
+  );
+
   useEffect(() => {
-    if (mySavedRanking) {
-      setDraftIds(mySavedRanking.rankedGameIds.filter((id) => gameMap.has(id)));
-    } else {
-      setDraftIds(ownedGames.map((g) => g.id));
-    }
-  }, [currentUser?.id, mySavedRanking?.updatedAt, ownedGames.length]);
+    const base = mySavedRanking
+      ? mySavedRanking.rankedGameIds.filter((id) => gameMap.has(id))
+      : ownedGames.map((g) => g.id);
+    setDraftIds(base.filter((id) => !myUnplayedGameIds.has(id)));
+  }, [currentUser?.id, mySavedRanking?.updatedAt, ownedGames.length, unplayedKey]);
 
   const unrankedGames = useMemo(() => {
     const inDraft = new Set(draftIds);
@@ -132,11 +141,19 @@ export function FriendsView({
     persistOrder(next);
   };
 
-  const removeFromRanked = (gameId: string) => {
-    persistOrder(draftIds.filter((id) => id !== gameId));
+  const markAsUnplayed = (gameId: string) => {
+    if (!myUnplayedGameIds.has(gameId)) {
+      onToggleUnplayed(gameId);
+    } else {
+      persistOrder(draftIds.filter((id) => id !== gameId));
+    }
   };
 
   const addBackToRanked = (gameId: string) => {
+    if (myUnplayedGameIds.has(gameId)) {
+      onToggleUnplayed(gameId);
+      return;
+    }
     if (draftIds.includes(gameId)) return;
     persistOrder([...draftIds, gameId]);
   };
@@ -334,7 +351,7 @@ export function FriendsView({
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
                 Drag any game up or down (or tap ▲ / ▼ on mobile) to order from your #1 favorite
-                downward. Click × on games you haven’t played yet.
+                downward. Tap the ★ star on any game you haven’t played yet.
               </p>
             </div>
 
@@ -480,12 +497,12 @@ export function FriendsView({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon rank-move-btn"
-                      onClick={() => removeFromRanked(gid)}
-                      aria-label={`Mark ${game.title} as haven't played yet`}
-                      title="Haven’t played yet (move out of ranking)"
+                      className="btn btn-ghost btn-icon rank-move-btn rank-star-btn"
+                      onClick={() => markAsUnplayed(gid)}
+                      aria-label={`Star ${game.title} as haven't played yet`}
+                      title="Star: I haven’t played this yet"
                     >
-                      <X size={14} />
+                      <Star size={14} />
                     </button>
                   </div>
                 </div>
@@ -493,29 +510,34 @@ export function FriendsView({
             })}
           </div>
 
-          {/* HAVEN'T PLAYED YET TRAY */}
+          {/* HAVEN'T PLAYED YET STARRED TRAY */}
           {unrankedGames.length > 0 && (
             <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
               <div
                 style={{
                   fontSize: 12.5,
                   fontWeight: 700,
-                  color: 'var(--text-muted)',
+                  color: 'var(--accent-amber)',
                   marginBottom: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
                 }}
               >
-                Haven’t Played Yet ({unrankedGames.length}) — tap to add back into your ranking
+                <Star size={14} fill="currentColor" />
+                Haven’t Played Yet ({unrankedGames.length}) — tap any starred game once you’ve played it to rank it
               </div>
               <div className="pill-selector">
                 {unrankedGames.map((g) => (
                   <button
                     key={g.id}
                     type="button"
-                    className="pill-option"
+                    className="pill-option unplayed-tray-pill"
                     onClick={() => addBackToRanked(g.id)}
                   >
-                    <Plus size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                    <Star size={11} fill="currentColor" style={{ marginRight: 5, verticalAlign: '-1px' }} />
                     {g.title}
+                    <Plus size={11} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: 0.7 }} />
                   </button>
                 ))}
               </div>

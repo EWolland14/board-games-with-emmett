@@ -17,11 +17,13 @@ interface LibraryViewProps {
   games: Game[];
   plays: PlaySession[];
   wantToPlay: WantToPlayEntry[];
+  myUnplayedGameIds: Set<string>;
   thumbs: Record<string, string>;
   viewMode: 'grid' | 'list';
   canManageLibrary: boolean;
   onViewModeChange: (mode: 'grid' | 'list') => void;
   onSelectGame: (gameId: string) => void;
+  onToggleUnplayed: (gameId: string) => void;
   onAddGame: () => void;
   onOpenTonightPicker: () => void;
   onQuickUploadCover: (game: Game, file: File) => void;
@@ -41,11 +43,13 @@ export function LibraryView({
   games,
   plays,
   wantToPlay,
+  myUnplayedGameIds,
   thumbs,
   viewMode,
   canManageLibrary,
   onViewModeChange,
   onSelectGame,
+  onToggleUnplayed,
   onAddGame,
   onOpenTonightPicker,
   onQuickUploadCover,
@@ -58,6 +62,7 @@ export function LibraryView({
   const [maxComplexity, setMaxComplexity] = useState<number | null>(null);
   const [coopOnly, setCoopOnly] = useState(false);
   const [wantedOnly, setWantedOnly] = useState(false);
+  const [unplayedOnly, setUnplayedOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'owned' | 'wishlist' | 'all'>('owned');
   const [selectedMechanic, setSelectedMechanic] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SimpleSort>('title');
@@ -99,6 +104,7 @@ export function LibraryView({
       maxComplexity !== null ||
       coopOnly ||
       wantedOnly ||
+      unplayedOnly ||
       statusFilter !== 'owned' ||
       selectedMechanic !== 'all'
   );
@@ -112,6 +118,7 @@ export function LibraryView({
     setMaxComplexity(null);
     setCoopOnly(false);
     setWantedOnly(false);
+    setUnplayedOnly(false);
     setStatusFilter('owned');
     setSelectedMechanic('all');
     if (sortBy === 'complexityAsc' || sortBy === 'complexityDesc') {
@@ -156,6 +163,7 @@ export function LibraryView({
 
         if (coopOnly && !g.isCooperative) return false;
         if (wantedOnly && (wantCounts.get(g.id) ?? 0) === 0) return false;
+        if (unplayedOnly && !myUnplayedGameIds.has(g.id)) return false;
         if (selectedMechanic !== 'all' && !g.mechanics.includes(selectedMechanic)) return false;
 
         if (q) {
@@ -207,6 +215,8 @@ export function LibraryView({
     maxComplexity,
     coopOnly,
     wantedOnly,
+    unplayedOnly,
+    myUnplayedGameIds,
     statusFilter,
     selectedMechanic,
     sortBy,
@@ -441,6 +451,15 @@ export function LibraryView({
             <span>Want to Play only</span>
           </label>
 
+          <label className="checkbox-row" style={{ padding: '6px 10px' }}>
+            <input
+              type="checkbox"
+              checked={unplayedOnly}
+              onChange={(e) => setUnplayedOnly(e.target.checked)}
+            />
+            <span>★ Haven’t Played Yet</span>
+          </label>
+
           {wishlistCount > 0 && (
             <div className="segmented">
               <button
@@ -527,11 +546,13 @@ export function LibraryView({
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
               wantCount={wantCounts.get(game.id) ?? 0}
+              isUnplayed={myUnplayedGameIds.has(game.id)}
               complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="grid"
               canEditCover={canManageLibrary}
               onSelect={onSelectGame}
+              onToggleUnplayed={onToggleUnplayed}
               onQuickUploadCover={onQuickUploadCover}
             />
           ))}
@@ -544,10 +565,12 @@ export function LibraryView({
               game={game}
               playCount={playCounts.get(game.id) ?? 0}
               wantCount={wantCounts.get(game.id) ?? 0}
+              isUnplayed={myUnplayedGameIds.has(game.id)}
               complexityRank={isRankingByComplexity ? idx + 1 : undefined}
               thumbSrc={thumbs[game.id]}
               viewMode="list"
               onSelect={onSelectGame}
+              onToggleUnplayed={onToggleUnplayed}
             />
           ))}
         </div>

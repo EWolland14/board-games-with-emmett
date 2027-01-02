@@ -26,6 +26,7 @@ import type {
   Player,
   ReportStatus,
   ShelfDatabase,
+  UnplayedMark,
   UserGameRanking,
   WantToPlayEntry,
 } from './types/models';
@@ -41,6 +42,7 @@ import {
   cloudDeletePoll,
   cloudDeleteTablePhoto,
   cloudSaveTablePhoto,
+  cloudSetUnplayedMark,
   cloudSetWantToPlay,
   cloudUpsertComment,
   cloudUpsertFriendship,
@@ -179,6 +181,8 @@ export function App() {
         setDb((prev) => ({ ...prev, friendships: cloudFriendships })),
       onRankings: (cloudRankings) =>
         setDb((prev) => ({ ...prev, rankings: cloudRankings })),
+      onUnplayedMarks: (cloudMarks) =>
+        setDb((prev) => ({ ...prev, unplayedMarks: cloudMarks })),
       onTablePhotos: (cloudPhotos, inlineMap) => {
         if (Object.keys(inlineMap).length > 0) {
           setPlayPhotos((prev) => ({ ...prev, ...inlineMap }));
@@ -527,6 +531,77 @@ export function App() {
     }));
     cloudDeletePoll(pollId);
     showToast('Poll removed');
+  };
+
+  const myUnplayedGameIds = useMemo(() => {
+    if (!currentUser) return new Set<string>();
+    return new Set(
+      (db.unplayedMarks ?? [])
+        .filter((m) => m.userId === currentUser.id)
+        .map((m) => m.gameId)
+    );
+  }, [db.unplayedMarks, currentUser]);
+
+  const handleToggleUnplayed = (gameId: string) => {
+    if (!currentUser) {
+      setIsWelcomeAuthPrompt(false);
+      setAuthOpen(true);
+      showToast('Sign in to star games you haven’t played yet.');
+      return;
+    }
+    const markId = `${currentUser.id}_${gameId}`;
+    const existing = (db.unplayedMarks ?? []).find((m) => m.id === markId);
+    const now = new Date().toISOString();
+
+    if (existing) {
+      // Unstar: mark as played & add back to saved ranking if they already created one
+      setDb((prev) => {
+        const nextMarks = (prev.unplayedMarks ?? []).filter((m) => m.id !== markId);
+        const existingRank = (prev.rankings ?? []).find((r) => r.userId === currentUser.id);
+        let nextRankings = prev.rankings ?? [];
+        if (existingRank && !existingRank.rankedGameIds.includes(gameId)) {
+          const updatedRank: UserGameRanking = {
+            ...existingRank,
+            rankedGameIds: [...existingRank.rankedGameIds, gameId],
+            updatedAt: now,
+          };
+          nextRankings = nextRankings.map((r) =>
+            r.userId === currentUser.id ? updatedRank : r
+          );
+          cloudUpsertRanking(updatedRank);
+        }
+        return { ...prev, unplayedMarks: nextMarks, rankings: nextRankings };
+      });
+      cloudSetUnplayedMark(existing, false);
+      showToast('Cleared “Haven’t Played Yet” star');
+    } else {
+      // Star: mark as "Haven't Played Yet" & remove from ranked order until played
+      const mark: UnplayedMark = {
+        id: markId,
+        userId: currentUser.id,
+        gameId,
+        createdAt: now,
+      };
+      setDb((prev) => {
+        const nextMarks = [mark, ...(prev.unplayedMarks ?? [])];
+        const existingRank = (prev.rankings ?? []).find((r) => r.userId === currentUser.id);
+        let nextRankings = prev.rankings ?? [];
+        if (existingRank && existingRank.rankedGameIds.includes(gameId)) {
+          const updatedRank: UserGameRanking = {
+            ...existingRank,
+            rankedGameIds: existingRank.rankedGameIds.filter((id) => id !== gameId),
+            updatedAt: now,
+          };
+          nextRankings = nextRankings.map((r) =>
+            r.userId === currentUser.id ? updatedRank : r
+          );
+          cloudUpsertRanking(updatedRank);
+        }
+        return { ...prev, unplayedMarks: nextMarks, rankings: nextRankings };
+      });
+      cloudSetUnplayedMark(mark, true);
+      showToast('★ Starred as “Haven’t Played Yet”');
+    }
   };
 
   /* ---------- Friends & Drag-to-Rank Game Order ---------- */
@@ -1033,11 +1108,13 @@ export function App() {
             games={db.games}
             plays={db.plays}
             wantToPlay={db.wantToPlay ?? []}
+            myUnplayedGameIds={myUnplayedGameIds}
             thumbs={thumbs}
             viewMode={db.settings.defaultView}
             canManageLibrary={isOwner}
             onViewModeChange={(mode) => handleUpdateSettings({ defaultView: mode })}
             onSelectGame={openGameDetail}
+            onToggleUnplayed={handleToggleUnplayed}
             onAddGame={openAddModal}
             onOpenTonightPicker={() => setTonightPickerOpen(true)}
             onQuickUploadCover={handleQuickUploadCover}
@@ -1058,6 +1135,7 @@ export function App() {
             gameplaySrc={gameplayPhotos[selectedGame.id]}
             communityPlayPhotos={db.communityPlayPhotos ?? []}
             wantToPlay={db.wantToPlay ?? []}
+            isUnplayed={myUnplayedGameIds.has(selectedGame.id)}
             playPhotos={playPhotos}
             canManageLibrary={isOwner}
             onBack={() => setActivePage('library')}
@@ -1068,6 +1146,7 @@ export function App() {
             onUploadCommunityPlayPhoto={handleUploadCommunityPlayPhoto}
             onDeleteCommunityPlayPhoto={handleDeleteCommunityPlayPhoto}
             onToggleWantToPlay={handleToggleWantToPlay}
+            onToggleUnplayed={handleToggleUnplayed}
             onSavePlayFromScorepad={(play) => handleSavePlay(play)}
             onAddSavedPlayer={handleAddPlayer}
             onDelete={(g) => setPendingDeleteGame(g)}
@@ -1131,7 +1210,9 @@ export function App() {
             currentUser={currentUser}
             friendships={db.friendships ?? []}
             rankings={db.rankings ?? []}
+            myUnplayedGameIds={myUnplayedGameIds}
             onSaveRanking={handleSaveRanking}
+            onToggleUnplayed={handleToggleUnplayed}
             onSendFriendRequest={handleSendFriendRequest}
             onAcceptFriendRequest={handleAcceptFriendRequest}
             onRemoveFriendship={handleRemoveFriendship}

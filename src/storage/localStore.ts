@@ -4,7 +4,7 @@ import { createSampleDatabase, DEFAULT_GAME_VIDEOS } from '../data/sampleData';
 export const STORAGE_KEY = 'emmetts_board_game_shelf_v1';
 export const AUTH_SESSION_KEY = 'emmetts_shelf_auth_session_v1';
 export const LOCAL_CREDS_KEY = 'emmetts_shelf_local_creds_v1';
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 const FAKE_USER_IDS = new Set(['user-maya', 'user-liam', 'user-chloe']);
 const FAKE_PLAYER_IDS = new Set(['player-maya', 'player-liam', 'player-chloe', 'player-sam']);
@@ -203,6 +203,7 @@ export function loadDatabase(): ShelfDatabase {
       wantToPlay: Array.isArray(parsed.wantToPlay) ? parsed.wantToPlay : [],
       friendships: Array.isArray(parsed.friendships) ? parsed.friendships : [],
       rankings: Array.isArray(parsed.rankings) ? parsed.rankings : [],
+      unplayedMarks: Array.isArray(parsed.unplayedMarks) ? parsed.unplayedMarks : [],
       comments,
       reports: Array.isArray(parsed.reports) ? parsed.reports : [],
       blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],

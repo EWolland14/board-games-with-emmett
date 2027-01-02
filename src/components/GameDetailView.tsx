@@ -12,6 +12,7 @@ import {
   Layers,
   Maximize2,
   RefreshCw,
+  Star,
   Trash2,
   Trophy,
   Upload,
@@ -54,6 +55,7 @@ interface GameDetailViewProps {
   gameplaySrc?: string;
   communityPlayPhotos: CommunityPlayPhoto[];
   wantToPlay: WantToPlayEntry[];
+  isUnplayed: boolean;
   playPhotos: Record<string, string>;
   canManageLibrary: boolean;
   onBack: () => void;
@@ -69,6 +71,7 @@ interface GameDetailViewProps {
   ) => Promise<void>;
   onDeleteCommunityPlayPhoto: (photo: CommunityPlayPhoto) => void;
   onToggleWantToPlay: (gameId: string) => void;
+  onToggleUnplayed: (gameId: string) => void;
   onSavePlayFromScorepad: (play: PlaySession) => void;
   onAddSavedPlayer: (name: string, color: string) => void;
   onDelete: (game: Game) => void;
@@ -105,6 +108,7 @@ export function GameDetailView({
   gameplaySrc,
   communityPlayPhotos,
   wantToPlay,
+  isUnplayed,
   playPhotos,
   canManageLibrary,
   onBack,
@@ -115,6 +119,7 @@ export function GameDetailView({
   onUploadCommunityPlayPhoto,
   onDeleteCommunityPlayPhoto,
   onToggleWantToPlay,
+  onToggleUnplayed,
   onSavePlayFromScorepad,
   onAddSavedPlayer,
   onDelete,
@@ -252,6 +257,16 @@ export function GameDetailView({
         </button>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${isUnplayed ? 'btn-star-active' : 'btn-secondary'}`}
+            onClick={() => onToggleUnplayed(game.id)}
+            aria-pressed={isUnplayed}
+            title="Star this game to mark that you haven't played it yet"
+          >
+            <Star size={14} fill={isUnplayed ? 'currentColor' : 'none'} />
+            {isUnplayed ? 'Haven’t Played Yet' : 'Haven’t Played'}
+          </button>
           <button
             type="button"
             className={`btn btn-sm ${iWantToPlay ? 'btn-primary' : 'btn-secondary'}`}

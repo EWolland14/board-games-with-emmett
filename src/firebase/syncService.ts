@@ -30,6 +30,7 @@ import type {
   Friendship,
   GameNightPoll,
   PlaySession,
+  UnplayedMark,
   UserGameRanking,
   UserProfile,
   WantToPlayEntry,
@@ -42,6 +43,7 @@ export interface LiveSyncCallbacks {
   onWantToPlay: (entries: WantToPlayEntry[]) => void;
   onFriendships: (friendships: Friendship[]) => void;
   onRankings: (rankings: UserGameRanking[]) => void;
+  onUnplayedMarks: (marks: UnplayedMark[]) => void;
   onTablePhotos: (
     photos: CommunityPlayPhoto[],
     inlineImageMap: Record<string, string>
@@ -189,6 +191,20 @@ export function subscribeLiveCloudSync(callbacks: LiveSyncCallbacks): () => void
         callbacks.onRankings(list);
       },
       handleErr('rankings')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      collection(db, 'unplayed_marks'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<UnplayedMark, 'id'>),
+        }));
+        callbacks.onUnplayedMarks(list);
+      },
+      handleErr('unplayed_marks')
     )
   );
 
@@ -347,5 +363,22 @@ export async function cloudUpsertRanking(ranking: UserGameRanking): Promise<void
     await setDoc(doc(s.db, 'rankings', ranking.userId), ranking, { merge: true });
   } catch (err) {
     console.warn('[LiveSync] ranking write skipped:', err);
+  }
+}
+
+export async function cloudSetUnplayedMark(
+  mark: UnplayedMark,
+  isUnplayed: boolean
+): Promise<void> {
+  const s = getFirebaseServices();
+  if (!s) return;
+  try {
+    if (isUnplayed) {
+      await setDoc(doc(s.db, 'unplayed_marks', mark.id), mark);
+    } else {
+      await deleteDoc(doc(s.db, 'unplayed_marks', mark.id));
+    }
+  } catch (err) {
+    console.warn('[LiveSync] unplayed_mark skipped:', err);
   }
 }

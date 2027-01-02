@@ -201,6 +201,14 @@ export interface UserGameRanking {
   updatedAt: string;
 }
 
+/** Personal "Haven't Played Yet" star marker per user per game. */
+export interface UnplayedMark {
+  id: string; // `${userId}_${gameId}`
+  userId: string;
+  gameId: string;
+  createdAt: string;
+}
+
 /* ==========================================================================
    Shared Community / Firestore (`emmettboardgames-db`) Collections
    ========================================================================== */
@@ -374,6 +382,7 @@ export interface ShelfDatabase {
   wantToPlay: WantToPlayEntry[];
   friendships: Friendship[];
   rankings: UserGameRanking[];
+  unplayedMarks: UnplayedMark[];
   comments: ChatMessage[];
   reports: ModerationReport[];
   blocks: UserBlock[];

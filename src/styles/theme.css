@@ -3714,3 +3714,85 @@ body {
     padding: 5px;
   }
 }
+
+/* ==========================================================================
+   "Haven't Played Yet" Star Pill & Active Toggle Button
+   ========================================================================== */
+
+.unplayed-star-pill {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 232, 182, 0.35);
+  background: rgba(24, 16, 10, 0.78);
+  color: #f6ecd9;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  backdrop-filter: blur(4px);
+  z-index: 4;
+}
+
+.game-card:hover .unplayed-star-pill,
+.unplayed-star-pill:focus-visible,
+.unplayed-star-pill.active {
+  opacity: 1;
+}
+
+.unplayed-star-pill:hover {
+  border-color: var(--gold-brass);
+  color: #f7d581;
+  transform: scale(1.04);
+}
+
+.unplayed-star-pill.active {
+  background: linear-gradient(145deg, #ecc057, #c28522);
+  border-color: #f8de9c;
+  color: #211306;
+  box-shadow: 0 3px 10px rgba(18, 10, 4, 0.42);
+}
+
+@media (hover: none) {
+  .unplayed-star-pill {
+    opacity: 0.9;
+  }
+}
+
+.btn-star-active {
+  background: linear-gradient(180deg, #e7b84e 0%, #c18523 100%);
+  color: #211306;
+  border-color: #9e6b16;
+  box-shadow: 0 2px 8px rgba(193, 133, 35, 0.28);
+}
+
+.btn-star-active:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.unplayed-tag {
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  border-color: color-mix(in srgb, var(--accent-amber) 35%, transparent);
+}
+
+.rank-star-btn:hover {
+  color: var(--accent-amber);
+}
+
+.unplayed-tray-pill {
+  border-color: color-mix(in srgb, var(--accent-amber) 55%, var(--border-strong));
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+}
+
+.unplayed-tray-pill:hover {
+  background: var(--accent-amber);
+  color: #fff;
+}

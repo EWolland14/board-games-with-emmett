@@ -224,5 +224,13 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if (isSignedIn() && request.auth.uid == userId) || isOwner();
     }
+
+    // 16. Personal "Haven't Played Yet" Stars (`unplayed_marks/${uid}_${gameId}`)
+    match /unplayed_marks/{markId} {
+      allow read: if true;
+      allow create, delete: if (isSignedIn()
+        && markId == (request.auth.uid + '_' + request.resource.data.gameId))
+        || (isSignedIn() && resource != null && resource.data.userId == request.auth.uid);
+    }
   }
 }

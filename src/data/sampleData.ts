@@ -1044,7 +1044,7 @@ export const SAMPLE_COMMENTS: ChatMessage[] = [
 
 export function createSampleDatabase(): ShelfDatabase {
   return {
-    schemaVersion: 8,
+    schemaVersion: 9,
     games: EMMETT_GAMES.map((g) => ({
       ...g,
       designers: [...g.designers],
@@ -1101,6 +1101,7 @@ export function createSampleDatabase(): ShelfDatabase {
     wantToPlay: [],
     friendships: [],
     rankings: [],
+    unplayedMarks: [],
     comments: SAMPLE_COMMENTS.map((c) => ({ ...c })),
     reports: [],
     blocks: [],
