@@ -8,6 +8,7 @@ import { handleSocialApi } from './socialStore.mjs';
 const COVERS_DIR = path.resolve(process.cwd(), 'public/covers');
 const GAMEPLAY_DIR = path.resolve(process.cwd(), 'public/gameplay');
 const TABLE_PHOTOS_DIR = path.resolve(process.cwd(), 'public/table-photos');
+const BACKDROPS_DIR = path.resolve(process.cwd(), 'public/backdrops');
 
 function sanitizeGameId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -172,6 +173,7 @@ function localShelfApi(): Plugin {
     registerImageApi('/api/covers', COVERS_DIR, '/covers');
     registerImageApi('/api/gameplay', GAMEPLAY_DIR, '/gameplay');
     registerImageApi('/api/table-photos', TABLE_PHOTOS_DIR, '/table-photos');
+    registerImageApi('/api/backdrops', BACKDROPS_DIR, '/backdrops');
 
     // Shared Social API (live accounts, friend requests, rankings, polls, chat)
     middlewares.use('/api/social', async (req, res) => {
@@ -241,6 +243,7 @@ export default defineConfig({
         '**/public/covers/**',
         '**/public/gameplay/**',
         '**/public/table-photos/**',
+        '**/public/backdrops/**',
         '**/.social-data/**',
       ],
     },

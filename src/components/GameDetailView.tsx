@@ -95,6 +95,22 @@ interface GameDetailViewProps {
 
 type DetailTab = 'overview' | 'rules' | 'plays' | 'discussion';
 
+const GAME_BACKDROPS: Record<string, string> = {
+  'game-7-wonders-architects': '/backdrops/game-7-wonders-architects.jpg',
+  'game-azul': '/backdrops/game-azul.jpg',
+  'game-betrayal-3rd': '/backdrops/game-betrayal-3rd.jpg',
+  'game-catan': '/backdrops/game-catan.jpg',
+  'game-dune-uprising': '/backdrops/game-dune-uprising.jpg',
+  'game-everdell': '/backdrops/game-everdell.jpg',
+  'game-furnace': '/backdrops/game-furnace.jpg',
+  'game-gloomhaven-jotl': '/backdrops/game-gloomhaven-jotl.jpg',
+  'game-mysterium': '/backdrops/game-mysterium.jpg',
+  'game-sky-team': '/backdrops/game-sky-team.jpg',
+  'game-splendor': '/backdrops/game-splendor.jpg',
+  'game-treasure-island': '/backdrops/game-treasure-island.jpg',
+  'game-war-of-the-ring': '/backdrops/game-war-of-the-ring.jpg',
+};
+
 export function GameDetailView({
   game,
   players,
@@ -222,6 +238,7 @@ export function GameDetailView({
     '--frame-rim-light': frame.rimLight,
     '--frame-rim-dark': frame.rimDark,
   } as CSSProperties;
+  const backdropUrl = GAME_BACKDROPS[game.id] ?? null;
 
   const handleRefreshCover = async () => {
     setRefreshingCover(true);
@@ -250,7 +267,16 @@ export function GameDetailView({
   };
 
   return (
-    <div>
+    <div className={backdropUrl ? 'detail-with-backdrop' : undefined}>
+      {/* FULL-BLEED CUSTOM GAME WORLD BACKGROUND (LOCAL PREVIEW — NO BANNER) */}
+      {backdropUrl && (
+        <div className="game-world-backdrop" aria-hidden="true">
+          <img src={backdropUrl} alt="" className="game-world-backdrop-img" />
+          <div className="game-world-backdrop-vignette" />
+        </div>
+      )}
+
+      <div className="detail-foreground">
       <div className="detail-back-row">
         <button type="button" className="btn btn-ghost" onClick={onBack}>
           <ArrowLeft size={16} /> Back to Shelf
@@ -968,6 +994,7 @@ export function GameDetailView({
         onAddSavedPlayer={onAddSavedPlayer}
         onClose={() => setToolkitOpen(false)}
       />
+      </div>
     </div>
   );
 }

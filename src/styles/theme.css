@@ -3954,3 +3954,90 @@ body {
     right: -40px;
   }
 }
+
+/* ==========================================================================
+   Custom Per-Game Atmospheric World Background (Local Preview — No Banner)
+   ========================================================================== */
+
+.game-world-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  animation: backdropFadeIn 0.45s ease;
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.game-world-backdrop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+  filter: saturate(1.06) brightness(0.84);
+  transform: scale(1.02);
+}
+
+[data-theme='dark'] .game-world-backdrop-img {
+  filter: saturate(0.95) brightness(0.54);
+}
+
+.game-world-backdrop-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 25%, rgba(16, 10, 5, 0.08) 0%, rgba(12, 8, 4, 0.58) 100%),
+    linear-gradient(180deg, rgba(16, 10, 5, 0.28) 0%, rgba(18, 12, 7, 0.34) 50%, rgba(12, 8, 4, 0.64) 100%);
+}
+
+.detail-with-backdrop {
+  position: relative;
+}
+
+/* Keep ALL detail controls, hero cards, tabs, and modals cleanly above the backdrop */
+.detail-foreground {
+  position: relative;
+  z-index: 2;
+}
+
+.detail-with-backdrop .detail-back-row .btn-ghost {
+  background: rgba(24, 15, 9, 0.72);
+  color: #f6ecd9;
+  border: 1px solid rgba(224, 178, 95, 0.48);
+  box-shadow: 0 4px 14px rgba(8, 4, 1, 0.38);
+  backdrop-filter: blur(8px);
+}
+
+.detail-with-backdrop .detail-back-row .btn-ghost:hover {
+  background: rgba(24, 15, 9, 0.9);
+  border-color: var(--gold-brass);
+  color: #fff;
+}
+
+.detail-with-backdrop .detail-back-row .btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 12px rgba(8, 4, 1, 0.34);
+}
+
+.detail-with-backdrop .detail-back-row .btn-danger-soft {
+  background: var(--bg-surface);
+  color: var(--accent-danger);
+  border-color: color-mix(in srgb, var(--accent-danger) 45%, var(--border-strong));
+  box-shadow: 0 4px 12px rgba(8, 4, 1, 0.34);
+}
+
+.detail-with-backdrop .detail-hero,
+.detail-with-backdrop .panel {
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+}
