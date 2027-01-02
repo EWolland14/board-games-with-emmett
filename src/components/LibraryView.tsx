@@ -521,7 +521,7 @@ export function LibraryView({
           >
             <Star size={11} fill="currentColor" />
             <span>
-              ★ = Haven’t played yet
+              = Haven’t played yet
               {myUnplayedGameIds.size > 0 ? ` (${myUnplayedGameIds.size})` : ''}
             </span>
           </button>

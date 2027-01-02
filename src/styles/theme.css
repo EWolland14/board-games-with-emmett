@@ -3887,6 +3887,32 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
+/* Override dark topbar-actions button colors inside the parchment Notifications popover */
+.topbar-actions .notif-popover .btn-primary {
+  background: var(--accent-primary);
+  color: var(--text-inverse);
+  border-color: transparent;
+}
+
+.topbar-actions .notif-popover .btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.topbar-actions .notif-popover .btn-secondary:hover {
+  background: var(--bg-hover);
+}
+
+.topbar-actions .notif-popover .btn-ghost {
+  color: var(--text-secondary);
+}
+
+.topbar-actions .notif-popover .btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .live-alert-banner {
   position: fixed;
   bottom: 24px;
