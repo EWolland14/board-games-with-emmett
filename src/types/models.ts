@@ -183,6 +183,24 @@ export interface WantToPlayEntry {
   createdAt: string;
 }
 
+/** Friend connection / request between two accounts on Emmett's Shelf. */
+export interface Friendship {
+  id: string; // sorted `${uidA}_${uidB}`
+  requesterId: string;
+  recipientId: string;
+  status: 'pending' | 'accepted';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Personal drag-ordered ranking of Emmett's games by a user (no numeric star ratings). */
+export interface UserGameRanking {
+  userId: string;
+  /** Ordered list of game IDs from #1 favorite downward. Games omitted are "Haven't Played Yet". */
+  rankedGameIds: string[];
+  updatedAt: string;
+}
+
 /* ==========================================================================
    Shared Community / Firestore (`emmettboardgames-db`) Collections
    ========================================================================== */
@@ -354,6 +372,8 @@ export interface ShelfDatabase {
   communityPlayPhotos: CommunityPlayPhoto[];
   polls: GameNightPoll[];
   wantToPlay: WantToPlayEntry[];
+  friendships: Friendship[];
+  rankings: UserGameRanking[];
   comments: ChatMessage[];
   reports: ModerationReport[];
   blocks: UserBlock[];
@@ -371,6 +391,7 @@ export type ActivePage =
   | 'wishlist'
   | 'log-play'
   | 'stats'
+  | 'friends'
   | 'lounge'
   | 'profile'
   | 'moderation'

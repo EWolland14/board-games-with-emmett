@@ -27,8 +27,10 @@ import { getFirebaseServices, isFirebaseConfigured } from './config';
 import type {
   ChatMessage,
   CommunityPlayPhoto,
+  Friendship,
   GameNightPoll,
   PlaySession,
+  UserGameRanking,
   UserProfile,
   WantToPlayEntry,
 } from '../types/models';
@@ -38,6 +40,8 @@ export interface LiveSyncCallbacks {
   onComments: (comments: ChatMessage[]) => void;
   onPolls: (polls: GameNightPoll[]) => void;
   onWantToPlay: (entries: WantToPlayEntry[]) => void;
+  onFriendships: (friendships: Friendship[]) => void;
+  onRankings: (rankings: UserGameRanking[]) => void;
   onTablePhotos: (
     photos: CommunityPlayPhoto[],
     inlineImageMap: Record<string, string>
@@ -157,6 +161,34 @@ export function subscribeLiveCloudSync(callbacks: LiveSyncCallbacks): () => void
         callbacks.onPlays(list);
       },
       handleErr('plays')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      collection(db, 'friendships'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<Friendship, 'id'>),
+        }));
+        callbacks.onFriendships(list);
+      },
+      handleErr('friendships')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      collection(db, 'rankings'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          userId: d.id,
+          ...(d.data() as Omit<UserGameRanking, 'userId'>),
+        }));
+        callbacks.onRankings(list);
+      },
+      handleErr('rankings')
     )
   );
 
@@ -285,5 +317,35 @@ export async function cloudDeletePlay(playId: string): Promise<void> {
     await deleteDoc(doc(s.db, 'plays', playId));
   } catch (err) {
     console.warn('[LiveSync] play delete skipped:', err);
+  }
+}
+
+export async function cloudUpsertFriendship(friendship: Friendship): Promise<void> {
+  const s = getFirebaseServices();
+  if (!s) return;
+  try {
+    await setDoc(doc(s.db, 'friendships', friendship.id), friendship, { merge: true });
+  } catch (err) {
+    console.warn('[LiveSync] friendship write skipped:', err);
+  }
+}
+
+export async function cloudDeleteFriendship(friendshipId: string): Promise<void> {
+  const s = getFirebaseServices();
+  if (!s) return;
+  try {
+    await deleteDoc(doc(s.db, 'friendships', friendshipId));
+  } catch (err) {
+    console.warn('[LiveSync] friendship delete skipped:', err);
+  }
+}
+
+export async function cloudUpsertRanking(ranking: UserGameRanking): Promise<void> {
+  const s = getFirebaseServices();
+  if (!s) return;
+  try {
+    await setDoc(doc(s.db, 'rankings', ranking.userId), ranking, { merge: true });
+  } catch (err) {
+    console.warn('[LiveSync] ranking write skipped:', err);
   }
 }

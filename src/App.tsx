@@ -10,6 +10,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Users,
 } from 'lucide-react';
 import type {
   ActivePage,
@@ -17,6 +18,7 @@ import type {
   AuditLogEntry,
   ChatMessage,
   CommunityPlayPhoto,
+  Friendship,
   Game,
   GameNightPoll,
   ModerationReport,
@@ -24,6 +26,7 @@ import type {
   Player,
   ReportStatus,
   ShelfDatabase,
+  UserGameRanking,
   WantToPlayEntry,
 } from './types/models';
 import { loadDatabase, saveAuthSession, saveDatabase } from './storage/localStore';
@@ -33,14 +36,17 @@ import {
   subscribeToFirebaseAuth,
 } from './firebase/authService';
 import {
+  cloudDeleteFriendship,
   cloudDeletePlay,
   cloudDeletePoll,
   cloudDeleteTablePhoto,
   cloudSaveTablePhoto,
   cloudSetWantToPlay,
   cloudUpsertComment,
+  cloudUpsertFriendship,
   cloudUpsertPlay,
   cloudUpsertPoll,
+  cloudUpsertRanking,
   cloudUpsertUser,
   cloudVotePoll,
   subscribeLiveCloudSync,
@@ -71,6 +77,7 @@ import { AuthModal } from './components/AuthModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { TonightPickerModal } from './components/TonightPickerModal';
 import { LoungePollSection } from './components/LoungePollSection';
+import { FriendsView } from './components/FriendsView';
 
 export function App() {
   const [db, setDb] = useState<ShelfDatabase>(() => loadDatabase());
@@ -168,6 +175,10 @@ export function App() {
         setDb((prev) => ({ ...prev, polls: cloudPolls })),
       onWantToPlay: (cloudWants) =>
         setDb((prev) => ({ ...prev, wantToPlay: cloudWants })),
+      onFriendships: (cloudFriendships) =>
+        setDb((prev) => ({ ...prev, friendships: cloudFriendships })),
+      onRankings: (cloudRankings) =>
+        setDb((prev) => ({ ...prev, rankings: cloudRankings })),
       onTablePhotos: (cloudPhotos, inlineMap) => {
         if (Object.keys(inlineMap).length > 0) {
           setPlayPhotos((prev) => ({ ...prev, ...inlineMap }));
@@ -518,6 +529,84 @@ export function App() {
     showToast('Poll removed');
   };
 
+  /* ---------- Friends & Drag-to-Rank Game Order ---------- */
+  const handleSaveRanking = (rankedGameIds: string[]) => {
+    if (!currentUser) {
+      setAuthOpen(true);
+      return;
+    }
+    const entry: UserGameRanking = {
+      userId: currentUser.id,
+      rankedGameIds,
+      updatedAt: new Date().toISOString(),
+    };
+    setDb((prev) => {
+      const existing = prev.rankings ?? [];
+      const has = existing.some((r) => r.userId === currentUser.id);
+      return {
+        ...prev,
+        rankings: has
+          ? existing.map((r) => (r.userId === currentUser.id ? entry : r))
+          : [...existing, entry],
+      };
+    });
+    cloudUpsertRanking(entry);
+  };
+
+  const handleSendFriendRequest = (targetUserId: string) => {
+    if (!currentUser || targetUserId === currentUser.id) return;
+    const pair = [currentUser.id, targetUserId].sort();
+    const fid = `${pair[0]}_${pair[1]}`;
+    const exists = (db.friendships ?? []).find((f) => f.id === fid);
+    if (exists) {
+      showToast(exists.status === 'accepted' ? 'Already friends!' : 'Request already pending');
+      return;
+    }
+    const now = new Date().toISOString();
+    const friendship: Friendship = {
+      id: fid,
+      requesterId: currentUser.id,
+      recipientId: targetUserId,
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setDb((prev) => ({
+      ...prev,
+      friendships: [friendship, ...(prev.friendships ?? [])],
+    }));
+    cloudUpsertFriendship(friendship);
+    const target = db.users.find((u) => u.id === targetUserId);
+    showToast(`Friend request sent to @${target?.username ?? 'player'}`);
+  };
+
+  const handleAcceptFriendRequest = (friendshipId: string) => {
+    if (!currentUser) return;
+    setDb((prev) => ({
+      ...prev,
+      friendships: (prev.friendships ?? []).map((f) => {
+        if (f.id !== friendshipId) return f;
+        const updated: Friendship = {
+          ...f,
+          status: 'accepted',
+          updatedAt: new Date().toISOString(),
+        };
+        cloudUpsertFriendship(updated);
+        return updated;
+      }),
+    }));
+    showToast('Friend request accepted!');
+  };
+
+  const handleRemoveFriendship = (friendshipId: string) => {
+    setDb((prev) => ({
+      ...prev,
+      friendships: (prev.friendships ?? []).filter((f) => f.id !== friendshipId),
+    }));
+    cloudDeleteFriendship(friendshipId);
+    showToast('Updated friends list');
+  };
+
   const handleModalCoverPersisted = (
     gameId: string,
     cover: Game['cover'],
@@ -815,6 +904,13 @@ export function App() {
   const toggleTheme = () =>
     handleUpdateSettings({ theme: db.settings.theme === 'light' ? 'dark' : 'light' });
 
+  const incomingFriendRequestsCount = useMemo(() => {
+    if (!currentUser) return 0;
+    return (db.friendships ?? []).filter(
+      (f) => f.status === 'pending' && f.recipientId === currentUser.id
+    ).length;
+  }, [db.friendships, currentUser]);
+
   const mainTabs: {
     id: ActivePage;
     label: string;
@@ -824,6 +920,12 @@ export function App() {
     { id: 'library', label: 'Shelf', icon: <BookMarked size={16} />, count: ownedCount },
     { id: 'log-play', label: 'Plays', icon: <ClipboardList size={16} />, count: db.plays.length },
     { id: 'stats', label: 'Stats', icon: <BarChart3 size={16} /> },
+    {
+      id: 'friends',
+      label: 'Friends',
+      icon: <Users size={16} />,
+      count: incomingFriendRequestsCount > 0 ? incomingFriendRequestsCount : undefined,
+    },
     { id: 'lounge', label: 'Lounge', icon: <MessageSquare size={16} /> },
   ];
 
@@ -1018,6 +1120,25 @@ export function App() {
             minGamesForWinRate={db.settings.minGamesForWinRate}
             onSelectGame={openGameDetail}
             onUpdateMinGames={(n) => handleUpdateSettings({ minGamesForWinRate: n })}
+          />
+        )}
+
+        {activePage === 'friends' && (
+          <FriendsView
+            games={db.games}
+            thumbs={thumbs}
+            users={db.users}
+            currentUser={currentUser}
+            friendships={db.friendships ?? []}
+            rankings={db.rankings ?? []}
+            onSaveRanking={handleSaveRanking}
+            onSendFriendRequest={handleSendFriendRequest}
+            onAcceptFriendRequest={handleAcceptFriendRequest}
+            onRemoveFriendship={handleRemoveFriendship}
+            onSelectGame={openGameDetail}
+            onViewProfile={openProfile}
+            onRequireAuth={() => setAuthOpen(true)}
+            onNotify={showToast}
           />
         )}
 

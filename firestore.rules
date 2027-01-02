@@ -206,5 +206,23 @@ service cloud.firestore {
       allow create: if isVerifiedMember();
       allow update, delete: if isOwner();
     }
+
+    // 14. Friendships (`friendships/{sortedUidA_uidB}`)
+    match /friendships/{friendshipId} {
+      allow read: if isSignedIn();
+      allow create: if isVerifiedMember()
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.requesterId != request.resource.data.recipientId;
+      allow update, delete: if isSignedIn()
+        && (resource.data.requesterId == request.auth.uid
+          || resource.data.recipientId == request.auth.uid
+          || isOwner());
+    }
+
+    // 15. Personal Drag-Ordered Game Rankings (`rankings/{userId}`)
+    match /rankings/{userId} {
+      allow read: if true;
+      allow create, update, delete: if (isSignedIn() && request.auth.uid == userId) || isOwner();
+    }
   }
 }
